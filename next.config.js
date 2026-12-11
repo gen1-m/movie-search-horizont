@@ -4,12 +4,12 @@ const nextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'm.media-amazon.com',
+        hostname: '**',
       },
       {
-        protocol: 'https',
-        hostname: 'img.icons8.com'        
-      }
+        protocol: 'http',
+        hostname: '**',
+      },
     ],
   },
 };
