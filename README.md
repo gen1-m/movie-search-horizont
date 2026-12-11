@@ -1,33 +1,75 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app), which was done by me [Geni](https://github.com/gen1-m).
+# HorizontMovies
+
+A movie discovery and search web application built with [Next.js](https://nextjs.org/) (Pages Router), [React](https://react.dev/), [Tailwind CSS](https://tailwindcss.com/), and the [TMDB API](https://www.themoviedb.org/documentation/api).
+
+## Features
+
+- **Trending & Top-Rated Discovery:** Browse weekly trending movies or filter top-rated releases by year (`2026`, `2025`, `2024`, `2023`) with **Load More** pagination.
+- **Instant Search Overlay:** Search any movie title from the sticky header to open a full-screen results overlay (supports `ESC` to close and automatic dismissal on navigation).
+- **Persistent Favorites:** Save and remove favorite movies from any card or detail view. Favorites are synchronized across the app via React Context and persisted in `localStorage`.
+- **Detailed Movie Pages:** View full plot synopses, TMDB ratings, vote counts, runtime, certification, cast, crew, and a direct **Watch Trailer** link to YouTube.
+- **Matte Editorial UI:** Combines a high-contrast matte black-and-white palette with nostalgic purple and amber accents, `Bebas Neue` display typography, and a custom 404 page.
+
+## Tech Stack
+
+- **Framework:** Next.js 15 (Pages Router) & React
+- **Styling:** Tailwind CSS (`Bebas Neue` & `Plus Jakarta Sans`)
+- **Data Fetching:** Axios + Next.js API Routes (`/api/list-movie`)
+- **External API:** The Movie Database (TMDB v3)
 
 ## Getting Started
 
-First, run the development server:
+### 1. Install Dependencies
+
+```bash
+npm install
+
+```
+
+### 2. Configure Environment Variables
+
+Create a `.env` file in the root directory and add your free [TMDB API key](https://www.themoviedb.org/settings/api):
+
+```env
+TMDB_API_KEY=your_tmdb_v3_api_key
+
+```
+
+### 3. Run the Development Server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
+
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `pages/index.js`. The page auto-updates as you edit the file.
+## Project Structure
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/list-movie.js`.
-
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
-
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
-
-## 📔 Quick Summary of what you can expect from HorizontMovies 
-
-It is a simple website created with [OMDb Api](https://www.omdbapi.com) and [Next.js](https://nextjs.org/) on top of [React.js](https://react.dev/) for searching movies and all of the information you can possibly think, from the actors, awards, writers, etc. 
-As soon as you open the page you are presented with some of the 'Popular' movies in some very modest cards which display the name, movie paster and the year the movie was made. When you click the card with the title and year, you will be redirected to another page with the plot of the movie and more information regarding it. 
-You can find a useful search feature in the home page to search movies by title and by clicking at the card with the name of the movie, you can go to the movie's own page about the plot and the extended information as you did with movies in the home page. Each movie card has a the movie poster and a ❤️ button to like the movie. When you like a movie, it appears in the home page under the new section 'Favorites'. That's pretty much it.
-
-
-
+```text
+├── components/
+│   ├── Footer.js
+│   ├── Layout.js
+│   ├── MovieCard.js
+│   ├── MovieInfoExtended.js
+│   ├── Navbar.js
+│   ├── PopularMovies.js
+│   ├── SearchBar.js
+│   ├── SearchMovieCard.js
+│   └── utils/
+│       ├── FavoriteUtils.js
+│       └── LocalStorageUtils.js
+├── context/
+│   └── FavoritesContext.js
+├── pages/
+│   ├── api/
+│   │   └── list-movie.js
+│   ├── movie/
+│   │   └── [id]/
+│   │       └── index.js
+│   ├── 404.js
+│   ├── _app.js
+│   └── index.js
+└── styles/
+    └── globals.css
 

@@ -37,7 +37,7 @@ export default function MovieInfoExtended({
       </Link>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 rounded-md bg-neutral-900 border border-neutral-800 p-6 sm:p-10">
-        {/* Left Column: Poster with Crisp Amber Hairline Border */}
+        {/* Left Column: Poster, Favorite & Trailer Actions */}
         <div className="lg:col-span-4 flex flex-col items-center">
           <div className="w-full max-w-xs rounded-md bg-black p-1.5 border border-amber-200/70">
             <img
@@ -47,32 +47,52 @@ export default function MovieInfoExtended({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={handleFavoriteClick}
-            className={`mt-4 w-full max-w-xs flex items-center justify-center gap-2.5 py-2.5 px-5 rounded-md font-bold text-sm border transition active:scale-95 ${
-              isFavorite
-                ? "bg-red-600 border-red-400 text-white hover:bg-red-500"
-                : "bg-white border-white text-neutral-950 hover:bg-amber-200 hover:border-amber-200"
-            }`}
-          >
-            <svg
-              className="w-4 h-4"
-              viewBox="0 0 24 24"
-              fill={isFavorite ? "currentColor" : "none"}
-              stroke="currentColor"
-              strokeWidth={2.2}
+          <div className="mt-4 w-full max-w-xs space-y-2.5">
+            <button
+              type="button"
+              onClick={handleFavoriteClick}
+              className={`w-full flex items-center justify-center gap-2.5 py-2.5 px-5 rounded-md font-bold text-sm border transition active:scale-95 ${
+                isFavorite
+                  ? "bg-red-600 border-red-400 text-white hover:bg-red-500"
+                  : "bg-white border-white text-neutral-950 hover:bg-amber-200 hover:border-amber-200"
+              }`}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
-              />
-            </svg>
-            <span>
-              {isFavorite ? "Saved in Favorites" : "Add to Favorites"}
-            </span>
-          </button>
+              <svg
+                className="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill={isFavorite ? "currentColor" : "none"}
+                stroke="currentColor"
+                strokeWidth={2.2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
+                />
+              </svg>
+              <span>
+                {isFavorite ? "Saved in Favorites" : "Add to Favorites"}
+              </span>
+            </button>
+
+            {movie.trailerUrl && (
+              <a
+                href={movie.trailerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-center gap-2.5 py-2.5 px-5 rounded-md font-bold text-sm bg-purple-950 border border-amber-200/40 text-yellow-400 hover:border-yellow-400 hover:bg-purple-900 transition active:scale-95"
+              >
+                <svg
+                  className="w-4 h-4"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                <span>Watch Trailer</span>
+              </a>
+            )}
+          </div>
         </div>
 
         {/* Right Column: Title, Tags, Synopsis & Credits */}

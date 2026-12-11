@@ -16,6 +16,7 @@ function normalizeMovieSummary(m) {
 function normalizeMovieDetails(m) {
   const crew = m.credits?.crew || [];
   const cast = m.credits?.cast || [];
+  const videos = m.videos?.results || [];
 
   const directors = crew
     .filter((c) => c.job === "Director")
@@ -37,6 +38,12 @@ function normalizeMovieDetails(m) {
   const certification =
     usRelease?.release_dates?.find((d) => d.certification)?.certification || "N/A";
 
+  const youtubeVideos = videos.filter((v) => v.site === "YouTube");
+  const trailer =
+    youtubeVideos.find((v) => v.type === "Trailer" && v.official) ||
+    youtubeVideos.find((v) => v.type === "Trailer") ||
+    youtubeVideos.find((v) => v.type === "Teaser");
+
   return {
     imdbID: String(m.id),
     Title: m.title || m.original_title || "Untitled",
@@ -57,6 +64,7 @@ function normalizeMovieDetails(m) {
     Poster: m.poster_path ? `${TMDB_IMG}${m.poster_path}` : "N/A",
     imdbRating: m.vote_average ? m.vote_average.toFixed(1) : "N/A",
     imdbVotes: m.vote_count ? m.vote_count.toLocaleString() : "0",
+    trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
   };
 }
 
@@ -66,7 +74,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed." });
   }
 
-  const { search, id, year } = req.query;
+  const { search, id, year, page = "1" } = req.query;
   const TMDB_API_KEY = process.env.TMDB_API_KEY;
 
   if (!TMDB_API_KEY) {
@@ -79,7 +87,7 @@ export default async function handler(req, res) {
       const { data } = await axios.get(`${TMDB_BASE}/movie/${id}`, {
         params: {
           api_key: TMDB_API_KEY,
-          append_to_response: "credits,release_dates",
+          append_to_response: "credits,release_dates,videos",
         },
       });
 
@@ -101,6 +109,7 @@ export default async function handler(req, res) {
     }
 
     /* --------- Landing Page: Trending or Top-Rated by Year ---------- */
+    const currentPage = Math.max(1, parseInt(page, 10) || 1);
     const endpoint = year ? `${TMDB_BASE}/discover/movie` : `${TMDB_BASE}/trending/movie/week`;
     const params = year
       ? {
@@ -109,18 +118,22 @@ export default async function handler(req, res) {
           sort_by: "vote_average.desc",
           "vote_count.gte": 100,
           include_adult: false,
+          page: currentPage,
         }
       : {
           api_key: TMDB_API_KEY,
+          page: currentPage,
         };
 
     const { data } = await axios.get(endpoint, { params });
     const movies = (data.results || [])
       .filter((m) => m.poster_path)
-      .slice(0, 15)
       .map(normalizeMovieSummary);
 
-    return res.status(200).json({ movies });
+    return res.status(200).json({
+      movies,
+      hasMore: currentPage < (data.total_pages || 1),
+    });
   } catch (error) {
     const status = error.response?.status || 502;
     console.error("TMDB API error:", error.response?.data || error.message);

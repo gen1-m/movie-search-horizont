@@ -15,25 +15,58 @@ const YEAR_FILTERS = [
 export default function PopularMovies() {
   const [movies, setMovies] = useState([]);
   const [selectedYear, setSelectedYear] = useState("");
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const { favorites, addFavorite, removeFavorite } = useFavorites();
 
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchInitial = async () => {
       setLoading(true);
+      setPage(1);
       try {
         const res = await axios.get("/api/list-movie", {
-          params: selectedYear ? { year: selectedYear } : {},
+          params: {
+            page: 1,
+            ...(selectedYear ? { year: selectedYear } : {}),
+          },
         });
         setMovies(res.data.movies || []);
+        setHasMore(Boolean(res.data.hasMore));
       } catch (error) {
         console.error(error);
       } finally {
         setLoading(false);
       }
     };
-    fetchData();
+    fetchInitial();
   }, [selectedYear]);
+
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    try {
+      const res = await axios.get("/api/list-movie", {
+        params: {
+          page: nextPage,
+          ...(selectedYear ? { year: selectedYear } : {}),
+        },
+      });
+      const incoming = res.data.movies || [];
+      setMovies((prev) => {
+        const existingIds = new Set(prev.map((m) => m.imdbID));
+        return [...prev, ...incoming.filter((m) => !existingIds.has(m.imdbID))];
+      });
+      setPage(nextPage);
+      setHasMore(Boolean(res.data.hasMore));
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const filteredMovies = getFilteredPopular(movies, favorites);
 
@@ -83,17 +116,32 @@ export default function PopularMovies() {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
-          {filteredMovies.map((movie) => (
-            <MovieCard
-              key={movie.imdbID}
-              movie={movie}
-              addFavorite={addFavorite}
-              removeFavorite={removeFavorite}
-              isFavorite={false}
-            />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
+            {filteredMovies.map((movie) => (
+              <MovieCard
+                key={movie.imdbID}
+                movie={movie}
+                addFavorite={addFavorite}
+                removeFavorite={removeFavorite}
+                isFavorite={false}
+              />
+            ))}
+          </div>
+
+          {hasMore && (
+            <div className="mt-10 flex justify-center">
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="px-6 py-2.5 rounded-md bg-neutral-900 border border-amber-200/40 text-amber-200 text-sm font-bold tracking-wider uppercase hover:border-yellow-400 hover:text-yellow-400 disabled:opacity-50 transition active:scale-95"
+              >
+                {loadingMore ? "Loading..." : "Load More"}
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {favorites.length > 0 && (
