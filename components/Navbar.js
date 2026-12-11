@@ -4,20 +4,27 @@ import SearchBar from "@/components/SearchBar";
 
 export default function Navbar() {
   return (
-    <nav className="bg-purple-950 p-4">
-      <div className="container mx-auto flex flex-wrap items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 bg-purple-950 border-b border-amber-200/25">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
         <Link
           href="/"
-          className="flex items-center gap-2 font-bold font-neue text-neutral-100 tracking-widest"
+          className="group flex items-center gap-2.5 font-neue text-white tracking-widest"
         >
-          <span className="text-2xl md:text-3xl">
-            Horizont<span className="text-yellow-500">Movies</span>
+          <div className="p-1.5 rounded-md bg-neutral-950 border border-amber-200/40 group-hover:border-yellow-400 transition">
+            <Image
+              alt="Horizont Movies icon"
+              src="/movie_icon.png"
+              width={28}
+              height={28}
+            />
+          </div>
+          <span className="text-2xl sm:text-3xl leading-none">
+            Horizont<span className="text-yellow-400">Movies</span>
           </span>
-          <Image alt="Horizont Movies icon" src="/movie_icon.png" width={35} height={35} />
         </Link>
 
         <SearchBar />
       </div>
-    </nav>
+    </header>
   );
 }
