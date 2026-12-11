@@ -1,71 +1,59 @@
 import axios from "axios";
+import Head from "next/head";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import MovieInfoExtended from "@/components/MovieInfoExtended";
-import {
-    addFavorite,
-    removeFavorite,
-} from "@/components/utils/FavoriteUtils";
-import {
-    saveToLocalStorage,
-    getFromLocalStorage
-} from "@/components/utils/LocalStorageUtils";
+import { useFavorites } from "@/context/FavoritesContext";
 
-/* -------------- Info component -------------- */
 export default function Info() {
-    const router = useRouter();
-    const { id } = router.query;
-    const [movie, setMovie] = useState(undefined);
-    const [favorites, setFavorites] = useState([]);
+  const router = useRouter();
+  const { id } = router.query;
+  const [movie, setMovie] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const { addFavorite, removeFavorite, isFavorite } = useFavorites();
 
-    /* --- Fetch movie data from the API based on the ID in the URL query --- */
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const res = await axios(`/api/list-movie/?id=${id}`);
-                const value = res.data.movie;
-                setMovie(value);
-            } catch (error) {
-                console.error(error);
-            }
-        };
-        fetchData();
-    }, [id]);
+  useEffect(() => {
+    if (!router.isReady || !id) return;
 
-    /* --- Load favorite movies from local storage on initial component render --- */
-    useEffect(() => {
-        const movieFavourites = getFromLocalStorage();
-        setFavorites(movieFavourites);
-    }, []);
-
-    /* --- Save favorite movies to local storage whenever favorites state changes --- */
-    useEffect(() => {
-        saveToLocalStorage(favorites);
-    }, [favorites]);
-
-    /* --- Add a movie to favorites --- */
-    const handleAddFavorite = (movie) => {
-        const updatedFavorites = addFavorite(favorites, movie);
-        setFavorites(updatedFavorites);
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const res = await axios.get("/api/list-movie", { params: { id } });
+        setMovie(res.data.movie);
+      } catch (error) {
+        console.error(error);
+        setMovie(null);
+      } finally {
+        setLoading(false);
+      }
     };
 
-    /* --- Remove a movie from favorites --- */
-    const handleRemoveFavorite = (imdbID) => {
-        const updatedFavorites = removeFavorite(favorites, imdbID);
-        setFavorites(updatedFavorites);
-    };
+    fetchData();
+  }, [router.isReady, id]);
 
-    return (
-        <div className="flex p-16 px-64">
-            {/* --- Render the MovieInfoExtended component with movie data --- */}
-            {movie && (
-                <MovieInfoExtended
-                    movie={movie}
-                    addFavorite={handleAddFavorite}
-                    removeFavorite={handleRemoveFavorite}
-                    isFavorite={favorites.some((fav) => fav.imdbID === movie.imdbID)}
-                />
-            )}
-        </div>
-    );
+  return (
+    <>
+      <Head>
+        <title>
+          {movie?.Title ? `${movie.Title} | Horizont Movies` : "Horizont Movies"}
+        </title>
+      </Head>
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 py-10">
+        {loading && (
+          <p className="text-center text-gray-400">Loading movie details...</p>
+        )}
+        {!loading && !movie && (
+          <p className="text-center text-red-400">Movie not found.</p>
+        )}
+        {!loading && movie && (
+          <MovieInfoExtended
+            movie={movie}
+            addFavorite={addFavorite}
+            removeFavorite={removeFavorite}
+            isFavorite={isFavorite(movie.imdbID)}
+          />
+        )}
+      </div>
+    </>
+  );
 }
