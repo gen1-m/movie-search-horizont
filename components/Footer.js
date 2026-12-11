@@ -1,17 +1,20 @@
 export default function Footer() {
   return (
-    <footer className="bg-purple-950 py-6 mt-auto">
-      <div className="container mx-auto px-4 flex flex-wrap items-center justify-center gap-3 text-gray-400 text-sm">
-        <span>
-          &copy; {new Date().getFullYear()} Movie Search Website for Horizont Labs. All rights reserved.
-        </span>
+    <footer className="bg-purple-950 border-t border-amber-200/25 py-6 mt-auto">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-neutral-300">
+        <p>
+          &copy; {new Date().getFullYear()}{" "}
+          <span className="text-white font-semibold">Horizont Movies</span>{" "}
+          &middot; Built for Horizont Labs.
+        </p>
         <a
           href="https://github.com/UncrownedKing1/movie-search-horizont"
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded bg-purple-300 text-gray-800 font-medium py-1 px-2.5 hover:bg-purple-200 transition"
+          className="inline-flex items-center gap-2 rounded-md bg-white text-neutral-950 font-semibold py-1.5 px-3.5 hover:bg-amber-200 transition"
         >
-          GitHub Project
+          <span>GitHub Project</span>
+          <span aria-hidden="true">&rarr;</span>
         </a>
       </div>
     </footer>
