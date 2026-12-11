@@ -1,22 +1,21 @@
-export function saveToLocalStorage(favorites) {
-    try {
-        const favoritesJSON = JSON.stringify(favorites);
-        localStorage.setItem("favorites", favoritesJSON);
-    } catch (error) {
-        console.error("Error saving favorites to local storage:", error);
-    }
-}
+const STORAGE_KEY = "favorites";
 
+export function saveToLocalStorage(favorites) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(favorites));
+  } catch (error) {
+    console.error("Error saving favorites to local storage:", error);
+  }
+}
 
 export function getFromLocalStorage() {
-    const favorites = localStorage.getItem("favorites");
-    if (favorites) {
-        try {
-            return JSON.parse(favorites);
-        } catch (error) {
-            console.error("Error parsing favorites from local storage:", error);
-        }
-    }
+  if (typeof window === "undefined") return [];
+  try {
+    const favorites = localStorage.getItem(STORAGE_KEY);
+    return favorites ? JSON.parse(favorites) : [];
+  } catch (error) {
+    console.error("Error parsing favorites from local storage:", error);
     return [];
+  }
 }
-
