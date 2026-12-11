@@ -1,52 +1,56 @@
 import Link from "next/link";
 import Image from "next/image";
 
-/* -------------- MovieCard component -------------- */
-export default function MovieCard(props) {
-    const { movie, addFavorite, removeFavorite, isFavorite } = props;
+export default function MovieCard({
+  movie,
+  addFavorite,
+  removeFavorite,
+  isFavorite,
+}) {
+  const posterSrc =
+    movie.Poster && movie.Poster !== "N/A" ? movie.Poster : "/movie_icon.png";
 
-    /* Handle favorite click event */
-    const handleFavoriteClick = () => {
-        if (isFavorite) {
-            removeFavorite(movie.imdbID);
-        } else {
-            addFavorite(movie);
-        }
-    };
+  const handleFavoriteClick = () => {
+    if (isFavorite) {
+      removeFavorite(movie.imdbID);
+    } else {
+      addFavorite(movie);
+    }
+  };
 
-    return (
-        <div>
-            <div className="image-container p-6 bg-amber-200 max-w-xs mx-auto max-h-full rounded-lg cursor-pointer">
-                <img
-                    alt="movie"
-                    src={movie.Poster}
-                    className="mx-auto rounded"
-                    width={200}
-                    height={200}
-                />
-                <button
-                    className="hover:bg-red-700 rounded-3xl mx-28 mt-3"
-                    onClick={handleFavoriteClick}
-                >
-                    {/* Like icon */}
-                    <Image
-                        src="https://img.icons8.com/?size=512&id=O2cHQAU9zMlE&format=png"
-                        alt="like-icon"
-                        width={35}
-                        height={35}
-                    />
-                </button>
-            </div>
+  return (
+    <div className="flex flex-col items-center">
+      <div className="image-container p-4 bg-amber-200 w-full max-w-xs rounded-lg flex flex-col items-center">
+        <Link href={`/movie/${movie.imdbID}`} className="w-full">
+          <img
+            alt={movie.Title}
+            src={posterSrc}
+            className="mx-auto rounded object-cover h-72 w-48"
+          />
+        </Link>
+        <button
+          type="button"
+          onClick={handleFavoriteClick}
+          aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+          className={`mt-3 p-1.5 rounded-full transition ${
+            isFavorite ? "bg-red-600" : "bg-white/80 hover:bg-red-600"
+          }`}
+        >
+          <Image
+            src="https://img.icons8.com/?size=512&id=O2cHQAU9zMlE&format=png"
+            alt=""
+            width={28}
+            height={28}
+          />
+        </button>
+      </div>
 
-            {/* Navigate to the movie details page */}
-            <Link href={`/movie/${movie.imdbID}`}>
-                <div className="image-container p-2 mt-6 bg-amber-900 max-w-xs mx-auto max-h-full rounded-lg cursor-pointer">
-                    <div className="text-center text-gray-300">
-                        <div className="text-lg font-semibold p-2">{movie.Title}</div>
-                        <div className="text-sm">{movie.Year}</div>
-                    </div>
-                </div>
-            </Link>
+      <Link href={`/movie/${movie.imdbID}`} className="w-full max-w-xs mt-3">
+        <div className="image-container p-3 bg-amber-900 rounded-lg text-center text-gray-200">
+          <div className="text-lg font-semibold line-clamp-1">{movie.Title}</div>
+          <div className="text-sm text-gray-300">{movie.Year}</div>
         </div>
-    );
+      </Link>
+    </div>
+  );
 }
