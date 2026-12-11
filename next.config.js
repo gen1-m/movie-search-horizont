@@ -1,10 +1,17 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  reactStrictMode: true,
   images: {
-    domains: ['m.media-amazon.com', 'img.icons8.com']
-  }
-}
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'm.media-amazon.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'img.icons8.com'        
+      }
+    ],
+  },
+};
 
-module.exports = nextConfig
-
+module.exports = nextConfig;
