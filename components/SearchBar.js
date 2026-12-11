@@ -8,14 +8,16 @@ export default function SearchBar() {
   const router = useRouter();
   const [searchValue, setSearchValue] = useState("");
   const [result, setResult] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
   const [isOverlayOpen, setIsOverlayOpen] = useState(false);
   const { addFavorite, removeFavorite, isFavorite } = useFavorites();
 
   async function onSubmit(e) {
     e.preventDefault();
     const query = searchValue.trim();
-    if (!query) return;
+    if (!query || isSearching) return;
 
+    setIsSearching(true);
     try {
       const res = await axios.get("/api/list-movie", {
         params: { search: query },
@@ -24,6 +26,8 @@ export default function SearchBar() {
       setIsOverlayOpen(true);
     } catch (error) {
       console.error(error);
+    } finally {
+      setIsSearching(false);
     }
   }
 
@@ -61,17 +65,40 @@ export default function SearchBar() {
           </svg>
           <input
             type="text"
-            className="w-full rounded-md bg-neutral-950 border border-neutral-700 pl-9 pr-3 py-2 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-yellow-400 transition"
+            className="w-full rounded-md bg-neutral-950 border border-neutral-700 pl-9 pr-8 py-2 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-yellow-400 transition"
             value={searchValue}
             onChange={(event) => setSearchValue(event.target.value)}
             placeholder="Search movies..."
           />
+          {searchValue && (
+            <button
+              type="button"
+              onClick={() => setSearchValue("")}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white transition"
+            >
+              <svg
+                className="w-3.5 h-3.5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.5}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+          )}
         </div>
         <button
           type="submit"
-          className="bg-yellow-400 text-neutral-950 font-bold text-sm rounded-md px-4 py-2 hover:bg-amber-200 active:scale-95 transition"
+          disabled={isSearching}
+          className="bg-yellow-400 text-neutral-950 font-bold text-sm rounded-md px-4 py-2 hover:bg-amber-200 disabled:opacity-60 active:scale-95 transition"
         >
-          Search
+          {isSearching ? "Searching..." : "Search"}
         </button>
       </form>
 
