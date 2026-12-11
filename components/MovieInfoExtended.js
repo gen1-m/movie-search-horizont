@@ -76,7 +76,7 @@ export default function MovieInfoExtended({
             {movie.Actors}
           </div>
           <div>
-            <span className="font-bold text-violet-400">Awards: </span>
+            <span className="font-bold text-violet-400">Tagline: </span>
             {movie.Awards}
           </div>
           <div>
@@ -88,7 +88,7 @@ export default function MovieInfoExtended({
             {movie.Language}
           </div>
           <div>
-            <span className="font-bold text-violet-400">IMDb Rating: </span>
+            <span className="font-bold text-violet-400">TMDB Rating: </span>
             <span className="text-amber-400 font-semibold">
               {movie.imdbRating}/10
             </span>{" "}
