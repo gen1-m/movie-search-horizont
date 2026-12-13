@@ -30,6 +30,20 @@ export default function Navbar() {
           >
             Collaborations
           </Link>
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "k", ctrlKey: true }),
+              )
+            }
+            className="hidden md:inline-flex items-center gap-2 px-2.5 py-1 rounded-sm bg-neutral-950 border border-neutral-800 text-xs text-neutral-400 hover:border-amber-200/50 hover:text-white transition"
+          >
+            <span>Quick Jump</span>
+            <kbd className="px-1.5 py-0.5 text-[10px] font-bold text-amber-200 bg-neutral-900 border border-neutral-700 rounded-sm">
+              ⌘K
+            </kbd>
+          </button>
         </div>
 
         <SearchBar />
