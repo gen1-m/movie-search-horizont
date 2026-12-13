@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 
+const QUALITY_LABELS = {
+  highres: "4K",
+  hd2160: "4K",
+  hd1440: "1440p",
+  hd1080: "1080p",
+  hd720: "720p",
+  large: "480p",
+  medium: "360p",
+  small: "240p",
+};
+
 function formatTime(seconds) {
   if (!seconds || Number.isNaN(seconds)) return "0:00";
   const mins = Math.floor(seconds / 60);
@@ -19,6 +30,10 @@ export default function TrailerModal({ trailerId, title, onClose }) {
   const [volume, setVolume] = useState(80);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+
+  const [playbackRates, setPlaybackRates] = useState([0.5, 0.75, 1, 1.25, 1.5, 2]);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [qualityLabel, setQualityLabel] = useState("");
 
   const togglePlay = () => {
     if (!playerRef.current || !isReady) return;
@@ -76,20 +91,32 @@ export default function TrailerModal({ trailerId, title, onClose }) {
             setIsReady(true);
             setDuration(event.target.getDuration() || 0);
             event.target.setVolume(80);
+
+            const rates = event.target.getAvailablePlaybackRates?.();
+            if (Array.isArray(rates) && rates.length > 0) {
+              setPlaybackRates(rates);
+            }
+
+            const rawQuality = event.target.getPlaybackQuality?.();
+            if (rawQuality && QUALITY_LABELS[rawQuality]) {
+              setQualityLabel(QUALITY_LABELS[rawQuality]);
+            }
+
             event.target.playVideo();
+          },
+          onPlaybackQualityChange: (event) => {
+            if (destroyed) return;
+            setQualityLabel(QUALITY_LABELS[event.data] || "");
           },
           onStateChange: (event) => {
             if (destroyed) return;
             if (event.data === 1) {
-              // PLAYING
               setIsPlaying(true);
               setIsEnded(false);
               setDuration(event.target.getDuration() || 0);
             } else if (event.data === 2) {
-              // PAUSED
               setIsPlaying(false);
             } else if (event.data === 0) {
-              // ENDED: immediately rewind & pause to block YouTube's end-screen grid
               event.target.seekTo(0, true);
               event.target.pauseVideo();
               setCurrentTime(0);
@@ -147,6 +174,12 @@ export default function TrailerModal({ trailerId, title, onClose }) {
     setIsEnded(false);
   };
 
+  const handleSpeedChange = (e) => {
+    const nextRate = Number(e.target.value);
+    setPlaybackRate(nextRate);
+    playerRef.current?.setPlaybackRate?.(nextRate);
+  };
+
   const toggleMute = () => {
     if (!playerRef.current) return;
     if (isMuted) {
@@ -182,6 +215,13 @@ export default function TrailerModal({ trailerId, title, onClose }) {
     }
   };
 
+  const handleOpenYouTube = () => {
+    if (playerRef.current && isPlaying) {
+      playerRef.current.pauseVideo();
+      setIsPlaying(false);
+    }
+  };
+
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
@@ -190,9 +230,17 @@ export default function TrailerModal({ trailerId, title, onClose }) {
       <div ref={modalContainerRef} className="relative w-full max-w-5xl">
         {/* Top Header & Explicit Exit Control */}
         <div className="flex items-center justify-between mb-2.5 px-1">
-          <span className="text-xs font-bold uppercase tracking-widest text-amber-200 drop-shadow">
-            {title} &middot; Official Trailer
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-bold uppercase tracking-widest text-amber-200 drop-shadow">
+              {title} &middot; Official Trailer
+            </span>
+            {qualityLabel && (
+              <span className="px-1.5 py-0.5 rounded-sm bg-neutral-900 border border-neutral-700 text-[10px] font-bold uppercase tracking-wider text-yellow-400">
+                {qualityLabel}
+              </span>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={onClose}
@@ -280,7 +328,22 @@ export default function TrailerModal({ trailerId, title, onClose }) {
                 </span>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
+                {/* Playback Speed Selector */}
+                <select
+                  value={playbackRate}
+                  onChange={handleSpeedChange}
+                  aria-label="Playback speed"
+                  className="px-2 py-1 rounded-sm bg-neutral-900 border border-neutral-700 text-xs font-bold text-neutral-200 hover:border-amber-200 focus:outline-none cursor-pointer transition"
+                >
+                  {playbackRates.map((rate) => (
+                    <option key={rate} value={rate}>
+                      {rate}x
+                    </option>
+                  ))}
+                </select>
+
+                {/* Mute & Volume Slider */}
                 <button
                   type="button"
                   onClick={toggleMute}
@@ -298,13 +361,49 @@ export default function TrailerModal({ trailerId, title, onClose }) {
                   className="w-20 accent-yellow-400 cursor-pointer"
                 />
 
+                {/* Icon-Only Fullscreen Button */}
                 <button
                   type="button"
                   onClick={toggleFullscreen}
-                  className="px-2.5 py-1 rounded-sm bg-neutral-900 border border-neutral-700 text-xs font-bold uppercase tracking-wider text-neutral-300 hover:border-amber-200 hover:text-white transition"
+                  aria-label="Toggle fullscreen"
+                  title="Fullscreen"
+                  className="p-1.5 rounded-sm bg-neutral-900 border border-neutral-700 text-neutral-300 hover:border-amber-200 hover:text-white transition"
                 >
-                  Fullscreen
+                  <svg
+                    className="w-3.5 h-3.5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"
+                    />
+                  </svg>
                 </button>
+
+                {/* Icon-Only Watch on YouTube Link */}
+                <a
+                  href={`https://www.youtube.com/watch?v=${trailerId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleOpenYouTube}
+                  aria-label="Watch on YouTube"
+                  title="Watch on YouTube"
+                  className="p-1.5 rounded-sm bg-neutral-900 border border-neutral-700 text-neutral-300 hover:border-amber-200 hover:text-yellow-400 transition"
+                >
+                  <svg
+                    className="w-3.5 h-3.5"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+                  </svg>
+                </a>
               </div>
             </div>
           </div>
