@@ -3,6 +3,7 @@ import Head from "next/head";
 import axios from "axios";
 import MovieCard from "@/components/MovieCard";
 import { useFavorites } from "@/context/FavoritesContext";
+import { useRouter } from "next/router";
 
 const PRESETS = [
   {
@@ -35,6 +36,21 @@ export default function CollaborationsPage() {
   const [movies, setMovies] = useState([]);
   const [loading, setLoading] = useState(false);
   const { addFavorite, removeFavorite, isFavorite } = useFavorites();
+  const router = useRouter();
+
+  useEffect(() => {
+  if (!router.isReady) return;
+  const { personId, personName, dept } = router.query;
+  if (personId && personName) {
+    setSelectedPeople([
+      {
+        id: String(personId),
+        name: String(personName),
+        department: String(dept || "Film"),
+      },
+    ]);
+  }
+}, [router.isReady, router.query]);
 
   /* Debounced person search */
   useEffect(() => {
