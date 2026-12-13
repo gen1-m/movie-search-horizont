@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useFavorites } from "@/context/FavoritesContext";
+import TrailerModal from "@/components/TrailerModal";
 
 function extractYouTubeId(url) {
   if (!url) return null;
@@ -16,15 +17,6 @@ export default function MovieInfoExtended({ movie }) {
   const trailerId = extractYouTubeId(movie.trailerUrl);
   const posterSrc =
     movie.Poster && movie.Poster !== "N/A" ? movie.Poster : "/movie_icon.png";
-
-  useEffect(() => {
-    if (!trailerOpen) return;
-    const onKeyDown = (e) => {
-      if (e.key === "Escape") setTrailerOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [trailerOpen]);
 
   const metaItems = [
     { label: "Director", value: movie.Director },
@@ -184,39 +176,13 @@ export default function MovieInfoExtended({ movie }) {
         </div>
       </div>
 
-      {/* Inline Trailer Modal */}
+      {/* Custom Chromeless Trailer Modal */}
       {trailerOpen && trailerId && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8 bg-black/95 backdrop-blur-md"
-          onClick={() => setTrailerOpen(false)}
-        >
-          <div
-            className="relative w-full max-w-5xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => setTrailerOpen(false)}
-              aria-label="Close trailer"
-              className="absolute -top-9 right-0 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-neutral-400 hover:text-yellow-400 transition"
-            >
-              <span>Close</span>
-              <kbd className="px-1.5 py-0.5 text-[10px] bg-neutral-900 border border-neutral-700 rounded-sm text-neutral-300">
-                ESC
-              </kbd>
-            </button>
-
-            <div className="aspect-video w-full rounded-md overflow-hidden bg-black shadow-2xl ring-1 ring-white/10">
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1&rel=0&modestbranding=1`}
-                title={`${movie.Title} Trailer`}
-                allow="autoplay; encrypted-media; picture-in-picture"
-                allowFullScreen
-                className="w-full h-full border-0"
-              />
-            </div>
-          </div>
-        </div>
+        <TrailerModal
+          trailerId={trailerId}
+          title={movie.Title}
+          onClose={() => setTrailerOpen(false)}
+        />
       )}
     </section>
   );
