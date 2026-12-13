@@ -14,12 +14,28 @@ export default function TrailerModal({ trailerId, title, onClose }) {
 
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
+  const [isEnded, setIsEnded] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(80);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  /* Close only on ESC (clicking outside backdrop does NOT close) */
+  const togglePlay = () => {
+    if (!playerRef.current || !isReady) return;
+    if (isPlaying) {
+      playerRef.current.pauseVideo();
+      setIsPlaying(false);
+    } else {
+      if (isEnded) {
+        playerRef.current.seekTo(0, true);
+        setIsEnded(false);
+      }
+      playerRef.current.playVideo();
+      setIsPlaying(true);
+    }
+  };
+
+  /* Keyboard shortcuts: ESC to exit, Space to play/pause */
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
@@ -31,7 +47,7 @@ export default function TrailerModal({ trailerId, title, onClose }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isReady, isPlaying, onClose]);
+  }, [isReady, isPlaying, isEnded, onClose]);
 
   /* Load YouTube IFrame API & mount chromeless player */
   useEffect(() => {
@@ -64,12 +80,21 @@ export default function TrailerModal({ trailerId, title, onClose }) {
           },
           onStateChange: (event) => {
             if (destroyed) return;
-            // 1 = PLAYING, 2 = PAUSED, 0 = ENDED
             if (event.data === 1) {
+              // PLAYING
               setIsPlaying(true);
+              setIsEnded(false);
               setDuration(event.target.getDuration() || 0);
-            } else if (event.data === 2 || event.data === 0) {
+            } else if (event.data === 2) {
+              // PAUSED
               setIsPlaying(false);
+            } else if (event.data === 0) {
+              // ENDED: immediately rewind & pause to block YouTube's end-screen grid
+              event.target.seekTo(0, true);
+              event.target.pauseVideo();
+              setCurrentTime(0);
+              setIsPlaying(false);
+              setIsEnded(true);
             }
           },
         },
@@ -108,20 +133,9 @@ export default function TrailerModal({ trailerId, title, onClose }) {
     const interval = setInterval(() => {
       const time = playerRef.current?.getCurrentTime?.();
       if (typeof time === "number") setCurrentTime(time);
-    }, 250);
+    }, 200);
     return () => clearInterval(interval);
   }, [isReady, isPlaying]);
-
-  const togglePlay = () => {
-    if (!playerRef.current) return;
-    if (isPlaying) {
-      playerRef.current.pauseVideo();
-      setIsPlaying(false);
-    } else {
-      playerRef.current.playVideo();
-      setIsPlaying(true);
-    }
-  };
 
   const handleSeek = (e) => {
     if (!playerRef.current || !duration) return;
@@ -130,6 +144,7 @@ export default function TrailerModal({ trailerId, title, onClose }) {
     const nextTime = ratio * duration;
     playerRef.current.seekTo(nextTime, true);
     setCurrentTime(nextTime);
+    setIsEnded(false);
   };
 
   const toggleMute = () => {
@@ -171,7 +186,7 @@ export default function TrailerModal({ trailerId, title, onClose }) {
 
   return (
     /* Dimmed + Blurred Backdrop (clicking outside intentionally does NOT exit) */
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8 bg-black/65 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8 bg-black/70 backdrop-blur-md">
       <div ref={modalContainerRef} className="relative w-full max-w-5xl">
         {/* Top Header & Explicit Exit Control */}
         <div className="flex items-center justify-between mb-2.5 px-1">
@@ -192,17 +207,41 @@ export default function TrailerModal({ trailerId, title, onClose }) {
         {/* Video Frame + Custom Control Deck */}
         <div className="rounded-md overflow-hidden bg-black border border-neutral-800 shadow-2xl">
           <div className="relative aspect-video w-full bg-black overflow-hidden">
-            {/* YouTube IFrame Target */}
-            <div ref={playerHostRef} className="w-full h-full pointer-events-none" />
+            {/* Overscaled YouTube IFrame Wrapper: crops out top title bar, bottom watermark & More Videos shelf */}
+            <div className="absolute inset-0 scale-[1.35] pointer-events-none">
+              <div ref={playerHostRef} className="w-full h-full" />
+            </div>
 
-            {/* Transparent Click Shield (toggles our play/pause without exposing YouTube UI) */}
-            <button
-              type="button"
-              onClick={togglePlay}
-              onDoubleClick={toggleFullscreen}
-              aria-label={isPlaying ? "Pause trailer" : "Play trailer"}
-              className="absolute inset-0 w-full h-full cursor-pointer bg-transparent focus:outline-none"
-            />
+            {/* Matte Cover when Loading, Paused, or Ended (blocks YouTube pause/end overlays) */}
+            {(!isReady || !isPlaying) && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-neutral-950/85 backdrop-blur-sm transition-opacity">
+                {!isReady ? (
+                  <span className="text-xs font-bold uppercase tracking-widest text-amber-200 animate-pulse">
+                    Loading Stream...
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={togglePlay}
+                    className="flex items-center gap-2.5 px-6 py-3 rounded-md bg-yellow-400 text-neutral-950 text-xs font-bold uppercase tracking-widest hover:bg-amber-200 transition active:scale-95 shadow-lg"
+                  >
+                    <span>&#9654;</span>
+                    <span>{isEnded ? "Replay Trailer" : "Resume Trailer"}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Transparent Click Shield while playing */}
+            {isReady && isPlaying && (
+              <button
+                type="button"
+                onClick={togglePlay}
+                onDoubleClick={toggleFullscreen}
+                aria-label="Pause trailer"
+                className="absolute inset-0 z-10 w-full h-full cursor-pointer bg-transparent focus:outline-none"
+              />
+            )}
           </div>
 
           {/* Custom Matte Control Bar */}
@@ -233,7 +272,7 @@ export default function TrailerModal({ trailerId, title, onClose }) {
                   disabled={!isReady}
                   className="px-3 py-1 rounded-sm bg-neutral-900 border border-neutral-700 text-xs font-bold uppercase tracking-wider text-white hover:border-yellow-400 hover:text-yellow-400 disabled:opacity-40 transition"
                 >
-                  {isPlaying ? "❚❚ Pause" : "▶ Play"}
+                  {isPlaying ? "❚❚ Pause" : isEnded ? "↻ Replay" : "▶ Play"}
                 </button>
 
                 <span className="text-xs font-mono text-neutral-400">
@@ -242,7 +281,6 @@ export default function TrailerModal({ trailerId, title, onClose }) {
               </div>
 
               <div className="flex items-center gap-3">
-                {/* Mute & Volume Slider */}
                 <button
                   type="button"
                   onClick={toggleMute}
@@ -260,7 +298,6 @@ export default function TrailerModal({ trailerId, title, onClose }) {
                   className="w-20 accent-yellow-400 cursor-pointer"
                 />
 
-                {/* Fullscreen */}
                 <button
                   type="button"
                   onClick={toggleFullscreen}
