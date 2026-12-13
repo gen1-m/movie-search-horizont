@@ -30,11 +30,12 @@ export default function PopularMovies() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [copied, setCopied] = useState(false);
-  const { favorites, addFavorite, removeFavorite } = useFavorites();
+  const { favorites, addFavorite, removeFavorite, shortlistCode } =
+    useFavorites();
 
   const toggleProvider = (id) => {
     setSelectedProviders((prev) =>
-      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id],
     );
   };
 
@@ -45,7 +46,7 @@ export default function PopularMovies() {
   };
 
   const hasActiveConstraints = Boolean(
-    selectedYear || maxRuntime || selectedProviders.length > 0
+    selectedYear || maxRuntime || selectedProviders.length > 0,
   );
 
   useEffect(() => {
@@ -104,8 +105,25 @@ export default function PopularMovies() {
   };
 
   const handleShareFavorites = async () => {
-    const ids = favorites.map((f) => f.imdbID).join(",");
-    const shareUrl = `${window.location.origin}/list?m=${ids}`;
+    let shareUrl = `${window.location.origin}/list?m=${favorites.map((f) => f.imdbID).join(",")}`;
+
+    try {
+      const savedCode =
+        window.localStorage.getItem("horizont_shortlist_code") || shortlistCode;
+      const res = await axios.post("/api/shortlist", {
+        existingCode: savedCode || undefined,
+        movieIds: favorites.map((f) => f.imdbID),
+      });
+      const code = res.data.code;
+      window.localStorage.setItem("horizont_shortlist_code", code);
+      shareUrl = `${window.location.origin}/share/${code}`;
+    } catch {
+      const ids = favorites.map((f) => f.imdbID).join(",");
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/list?m=${ids}`,
+      );
+    }
+
     await navigator.clipboard.writeText(shareUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
@@ -236,7 +254,8 @@ export default function PopularMovies() {
             No unwatched movies matched all of those constraints.
           </p>
           <p className="text-neutral-400 text-sm mt-1">
-            Try raising the runtime limit or selecting another streaming service.
+            Try raising the runtime limit or selecting another streaming
+            service.
           </p>
         </div>
       ) : (
