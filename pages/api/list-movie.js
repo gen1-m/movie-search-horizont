@@ -1,19 +1,13 @@
 import axios from "axios";
+import {
+  TMDB_BASE,
+  TMDB_IMG,
+  normalizeMovieSummary,
+  enrichWithProviders,
+  fetchDEProviders,
+} from "@/lib/tmdb";
 
-const TMDB_BASE = "https://api.themoviedb.org/3";
-const TMDB_IMG = "https://image.tmdb.org/t/p/w500";
-
-function normalizeMovieSummary(m) {
-  return {
-    imdbID: String(m.id),
-    Title: m.title || m.original_title || "Untitled",
-    Year: m.release_date ? m.release_date.slice(0, 4) : "N/A",
-    Poster: m.poster_path ? `${TMDB_IMG}${m.poster_path}` : "N/A",
-    imdbRating: m.vote_average ? m.vote_average.toFixed(1) : "N/A",
-  };
-}
-
-function normalizeMovieDetails(m) {
+function normalizeMovieDetails(m, providers = []) {
   const crew = m.credits?.crew || [];
   const cast = m.credits?.cast || [];
   const videos = m.videos?.results || [];
@@ -65,6 +59,7 @@ function normalizeMovieDetails(m) {
     imdbRating: m.vote_average ? m.vote_average.toFixed(1) : "N/A",
     imdbVotes: m.vote_count ? m.vote_count.toLocaleString() : "0",
     trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
+    providers,
   };
 }
 
@@ -74,7 +69,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed." });
   }
 
-  const { search, id, year, page = "1" } = req.query;
+  const { search, id, year, maxRuntime, providers, page = "1" } = req.query;
   const TMDB_API_KEY = process.env.TMDB_API_KEY;
 
   if (!TMDB_API_KEY) {
@@ -84,14 +79,18 @@ export default async function handler(req, res) {
   try {
     /* --------- Specific Movie Details ---------- */
     if (id) {
-      const { data } = await axios.get(`${TMDB_BASE}/movie/${id}`, {
-        params: {
-          api_key: TMDB_API_KEY,
-          append_to_response: "credits,release_dates,videos",
-        },
-      });
+      const [{ data }, deProviders] = await Promise.all([
+        axios.get(`${TMDB_BASE}/movie/${id}`, {
+          params: {
+            api_key: TMDB_API_KEY,
+            append_to_response: "credits,release_dates,videos",
+          },
+        }),
+        fetchDEProviders(id, TMDB_API_KEY),
+      ]);
 
-      return res.status(200).json({ movie: normalizeMovieDetails(data) });
+      res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
+      return res.status(200).json({ movie: normalizeMovieDetails(data, deProviders) });
     }
 
     /* --------- Search Query ---------- */
@@ -104,21 +103,34 @@ export default async function handler(req, res) {
         },
       });
 
-      const movies = (data.results || []).map(normalizeMovieSummary);
+      const movies = (data.results || []).map((m) => normalizeMovieSummary(m));
       return res.status(200).json({ movies });
     }
 
-    /* --------- Landing Page: Trending or Top-Rated by Year ---------- */
+    /* --------- Discover / Trending with Constraints ---------- */
     const currentPage = Math.max(1, parseInt(page, 10) || 1);
-    const endpoint = year ? `${TMDB_BASE}/discover/movie` : `${TMDB_BASE}/trending/movie/week`;
-    const params = year
+    const hasConstraints = Boolean(year || maxRuntime || providers);
+
+    const endpoint = hasConstraints
+      ? `${TMDB_BASE}/discover/movie`
+      : `${TMDB_BASE}/trending/movie/week`;
+
+    const params = hasConstraints
       ? {
           api_key: TMDB_API_KEY,
-          primary_release_year: year,
-          sort_by: "vote_average.desc",
+          sort_by: year ? "vote_average.desc" : "popularity.desc",
           "vote_count.gte": 100,
           include_adult: false,
           page: currentPage,
+          ...(year ? { primary_release_year: year } : {}),
+          ...(maxRuntime ? { "with_runtime.lte": maxRuntime } : {}),
+          ...(providers
+            ? {
+                watch_region: "DE",
+                with_watch_providers: providers.split(",").join("|"),
+                with_watch_monetization_types: "flatrate",
+              }
+            : {}),
         }
       : {
           api_key: TMDB_API_KEY,
@@ -126,10 +138,10 @@ export default async function handler(req, res) {
         };
 
     const { data } = await axios.get(endpoint, { params });
-    const movies = (data.results || [])
-      .filter((m) => m.poster_path)
-      .map(normalizeMovieSummary);
+    const rawMovies = (data.results || []).filter((m) => m.poster_path);
+    const movies = await enrichWithProviders(rawMovies, TMDB_API_KEY);
 
+    res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=1800");
     return res.status(200).json({
       movies,
       hasMore: currentPage < (data.total_pages || 1),
