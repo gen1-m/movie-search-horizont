@@ -27,6 +27,7 @@ export default function CommandPalette() {
   const [loading, setLoading] = useState(false);
   const inputRef = useRef(null);
   const router = useRouter();
+  const itemRefs = useRef([]);
 
   /* Global Cmd+K / Ctrl+K / "/" Shortcut */
   useEffect(() => {
@@ -51,6 +52,14 @@ export default function CommandPalette() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    itemRefs.current[activeIndex]?.scrollIntoView({
+      block: "nearest",
+      behavior: "smooth",
+    });
+  }, [activeIndex, open]);
 
   /* Auto-focus input & reset state on open */
   useEffect(() => {
@@ -182,6 +191,9 @@ export default function CommandPalette() {
               const isSelected = idx === activeIndex;
               return (
                 <button
+                  ref={(el) => {
+                    itemRefs.current[idx] = el;
+                  }}
                   key={`${item.type}-${item.id}`}
                   type="button"
                   onMouseEnter={() => setActiveIndex(idx)}
