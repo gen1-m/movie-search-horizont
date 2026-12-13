@@ -86,7 +86,7 @@ export default async function handler(req, res) {
             append_to_response: "credits,release_dates,videos",
           },
         }),
-        fetchDEProviders(id, TMDB_API_KEY),
+        fetchDEProviders(id, TMDB_API_KEY, null),
       ]);
 
       res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
@@ -127,8 +127,11 @@ export default async function handler(req, res) {
           ...(providers
             ? {
                 watch_region: "DE",
-                with_watch_providers: providers.split(",").join("|"),
-                with_watch_monetization_types: "flatrate",
+                with_watch_providers: providers
+                  .split(",")
+                  .map((p) => (p === "9" ? "9|2100" : p))
+                  .join("|"),
+                with_watch_monetization_types: "flatrate|free",
               }
             : {}),
         }
