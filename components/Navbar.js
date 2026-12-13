@@ -37,16 +37,30 @@ export default function Navbar() {
                 new KeyboardEvent("keydown", { key: "k", ctrlKey: true }),
               )
             }
-            className="hidden md:inline-flex items-center gap-2 px-2.5 py-1 rounded-sm bg-neutral-950 border border-neutral-800 text-xs text-neutral-400 hover:border-amber-200/50 hover:text-white transition"
+            aria-label="Open search palette"
+            className="group flex items-center h-9 px-2.5 rounded-md bg-neutral-950 border border-neutral-800 hover:border-amber-200/60 text-neutral-400 hover:text-white transition-all duration-200 overflow-hidden"
           >
-            <span>Quick Jump</span>
-            <kbd className="px-1.5 py-0.5 text-[10px] font-bold text-amber-200 bg-neutral-900 border border-neutral-700 rounded-sm">
-              ⌘K
-            </kbd>
+            <svg
+              className="w-4 h-4 text-amber-200 shrink-0"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M21 21l-4.35-4.35M17 11A6 6 0 105 11a6 6 0 0012 0z"
+              />
+            </svg>
+            <span className="max-w-0 opacity-0 group-hover:max-w-[180px] group-hover:opacity-100 group-hover:ml-2.5 whitespace-nowrap text-xs text-neutral-300 transition-all duration-200">
+              Click to search{" "}
+              <kbd className="ml-1 text-[10px] text-amber-200">⌘K</kbd>
+            </span>
           </button>
         </div>
 
-        <SearchBar />
+        {/* <SearchBar /> */}
       </div>
     </header>
   );
