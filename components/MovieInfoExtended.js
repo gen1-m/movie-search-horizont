@@ -187,28 +187,28 @@ export default function MovieInfoExtended({ movie }) {
       {/* Inline Trailer Modal */}
       {trailerOpen && trailerId && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8 bg-black/95 backdrop-blur-md"
           onClick={() => setTrailerOpen(false)}
         >
           <div
-            className="w-full max-w-4xl rounded-md overflow-hidden bg-neutral-950 border border-amber-200/40"
+            className="relative w-full max-w-5xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-800">
-              <span className="text-xs font-bold uppercase tracking-widest text-amber-200">
-                {movie.Title} &middot; Official Trailer
-              </span>
-              <button
-                type="button"
-                onClick={() => setTrailerOpen(false)}
-                className="text-xs font-bold uppercase tracking-wider text-neutral-400 hover:text-yellow-400"
-              >
-                Close [ESC]
-              </button>
-            </div>
-            <div className="aspect-video w-full bg-black">
+            <button
+              type="button"
+              onClick={() => setTrailerOpen(false)}
+              aria-label="Close trailer"
+              className="absolute -top-9 right-0 flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-neutral-400 hover:text-yellow-400 transition"
+            >
+              <span>Close</span>
+              <kbd className="px-1.5 py-0.5 text-[10px] bg-neutral-900 border border-neutral-700 rounded-sm text-neutral-300">
+                ESC
+              </kbd>
+            </button>
+
+            <div className="aspect-video w-full rounded-md overflow-hidden bg-black shadow-2xl ring-1 ring-white/10">
               <iframe
-                src={`https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1`}
+                src={`https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1&rel=0&modestbranding=1`}
                 title={`${movie.Title} Trailer`}
                 allow="autoplay; encrypted-media; picture-in-picture"
                 allowFullScreen
