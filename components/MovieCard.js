@@ -5,6 +5,7 @@ export default function MovieCard({
   addFavorite,
   removeFavorite,
   isFavorite,
+  subtitle,
 }) {
   const posterSrc =
     movie.Poster && movie.Poster !== "N/A" ? movie.Poster : "/movie_icon.png";
@@ -39,40 +40,63 @@ export default function MovieCard({
         )}
 
         {/* Favorite Button */}
-        <button
-          type="button"
-          onClick={handleFavoriteClick}
-          aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
-          className={`absolute top-2.5 right-2.5 p-1.5 rounded-sm border transition active:scale-95 ${
-            isFavorite
-              ? "bg-red-600 border-red-400 text-white"
-              : "bg-black/90 border-neutral-700 text-white hover:bg-purple-950 hover:border-amber-200"
-          }`}
-        >
-          <svg
-            className="w-4 h-4"
-            viewBox="0 0 24 24"
-            fill={isFavorite ? "currentColor" : "none"}
-            stroke="currentColor"
-            strokeWidth={2}
+        {addFavorite && removeFavorite && (
+          <button
+            type="button"
+            onClick={handleFavoriteClick}
+            aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+            className={`absolute top-2.5 right-2.5 p-1.5 rounded-sm border transition active:scale-95 ${
+              isFavorite
+                ? "bg-red-600 border-red-400 text-white"
+                : "bg-black/90 border-neutral-700 text-white hover:bg-purple-950 hover:border-amber-200"
+            }`}
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
-            />
-          </svg>
-        </button>
+            <svg
+              className="w-4 h-4"
+              viewBox="0 0 24 24"
+              fill={isFavorite ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
+              />
+            </svg>
+          </button>
+        )}
+
+        {/* DE Streaming Availability Badges */}
+        {movie.providers?.length > 0 && (
+          <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-1 pointer-events-none">
+            {movie.providers.map((provider) => (
+              <span
+                key={provider}
+                className="px-1.5 py-0.5 rounded-sm bg-purple-950/95 text-amber-200 text-[10px] font-bold uppercase tracking-wider border border-amber-200/30"
+              >
+                {provider}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Crisp Black & White Title Plate with Subtle Amber Accent */}
+      {/* Crisp Black & White Title Plate */}
       <Link
         href={`/movie/${movie.imdbID}`}
         className="flex-1 flex flex-col justify-between px-3.5 py-3 bg-neutral-900 text-left"
       >
-        <h3 className="text-sm font-semibold text-white group-hover:text-amber-200 transition line-clamp-1">
-          {movie.Title}
-        </h3>
+        <div>
+          <h3 className="text-sm font-semibold text-white group-hover:text-amber-200 transition line-clamp-1">
+            {movie.Title}
+          </h3>
+          {subtitle && (
+            <p className="mt-1 text-xs text-amber-200/90 line-clamp-1">
+              {subtitle}
+            </p>
+          )}
+        </div>
         <div className="mt-1.5 flex items-center justify-between text-xs font-medium tracking-wider uppercase">
           <span className="text-neutral-400">{movie.Year}</span>
           <span className="text-amber-200/80 group-hover:text-yellow-400 group-hover:translate-x-0.5 transition-all">
