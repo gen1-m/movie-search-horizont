@@ -27,6 +27,8 @@ const VIBE_PRESETS = [
   "Mind-bending psychological thriller",
 ];
 
+const VIBE_SESSION_KEY = "horizont_active_vibe";
+
 export default function PopularMovies() {
   const [movies, setMovies] = useState([]);
   const [selectedYear, setSelectedYear] = useState("");
@@ -37,6 +39,7 @@ export default function PopularMovies() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   // Vibe Search state
   const [vibeInput, setVibeInput] = useState("");
@@ -50,7 +53,35 @@ export default function PopularMovies() {
     setVibeInput("");
     setActiveVibe("");
     setVibeTags([]);
+    try {
+      window.sessionStorage.removeItem(VIBE_SESSION_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   };
+
+  /* Hydrate active Vibe Search on mount (e.g. when returning via browser Back) */
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(VIBE_SESSION_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved?.prompt && Array.isArray(saved.movies)) {
+          setVibeInput(saved.prompt);
+          setActiveVibe(saved.prompt);
+          setVibeTags(saved.tags || []);
+          setMovies(saved.movies);
+          setHasMore(false);
+          setLoading(false);
+          setHydrated(true);
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setHydrated(true);
+  }, []);
 
   const toggleProvider = (id) => {
     if (activeVibe) clearVibeMode();
@@ -103,8 +134,23 @@ export default function PopularMovies() {
       const res = await axios.get("/api/vibe-search", {
         params: { q: trimmed },
       });
-      setMovies(res.data.movies || []);
-      setVibeTags(res.data.tags || []);
+      const matchedMovies = res.data.movies || [];
+      const matchedTags = res.data.tags || [];
+      setMovies(matchedMovies);
+      setVibeTags(matchedTags);
+
+      try {
+        window.sessionStorage.setItem(
+          VIBE_SESSION_KEY,
+          JSON.stringify({
+            prompt: trimmed,
+            movies: matchedMovies,
+            tags: matchedTags,
+          }),
+        );
+      } catch {
+        // Ignore storage errors
+      }
     } catch (error) {
       console.error(error);
       setMovies([]);
@@ -120,7 +166,7 @@ export default function PopularMovies() {
   };
 
   useEffect(() => {
-    if (activeVibe) return;
+    if (!hydrated || activeVibe) return;
 
     const fetchInitial = async () => {
       setLoading(true);
@@ -145,7 +191,7 @@ export default function PopularMovies() {
       }
     };
     fetchInitial();
-  }, [selectedYear, maxRuntime, selectedProviders, activeVibe]);
+  }, [selectedYear, maxRuntime, selectedProviders, activeVibe, hydrated]);
 
   const handleLoadMore = async () => {
     if (loadingMore || !hasMore || activeVibe) return;
