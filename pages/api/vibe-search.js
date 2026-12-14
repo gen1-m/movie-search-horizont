@@ -86,15 +86,36 @@ const STOP_WORDS = new Set([
   "something", "good", "great", "best", "under", "less", "than", "more",
   "hour", "hours", "min", "mins", "minutes", "stream", "streaming", "germany",
   "de", "me", "i", "want", "find", "show", "night", "tonight", "vibe", "mood",
+  "starring", "featuring", "directed", "actor", "actress", "director", "cast",
 ]);
 
-function extractCustomKeywords(prompt) {
+function extractPersonPhrase(prompt) {
+  // Capture name after "starring ...", "featuring ...", "directed by ...", or "with <Capitalized/Name>"
+  const match = prompt.match(
+    /\b(?:starring|featuring|directed by|by|with)\s+([a-zA-ZÀ-ÿ' .-]+?)(?=\s+(?:on|in|under|less|from|during|before|after)\b|$)/i
+  );
+  if (!match) return null;
+
+  const candidate = match[1].trim();
+  const words = candidate.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > 4) return null;
+  if (words.some((w) => GENRE_MAP[w.toLowerCase()] || STOP_WORDS.has(w.toLowerCase()))) {
+    return null;
+  }
+  return candidate;
+}
+
+function extractCustomKeywords(prompt, personPhrase = null) {
   let cleaned = prompt.toLowerCase();
 
-  // Strip provider names, decades, and runtime expressions before extracting topic words
+  if (personPhrase) {
+    cleaned = cleaned.replace(personPhrase.toLowerCase(), " ");
+  }
+
   for (const p of DE_PROVIDERS) {
     cleaned = cleaned.replace(new RegExp(p.name.toLowerCase().replace("+", "\\+"), "g"), " ");
   }
+
   cleaned = cleaned
     .replace(/\b(19\d0|20\d0|\d0)s\b/g, " ")
     .replace(/(?:under|less than|<)\s*\d+(?:\.\d+)?\s*(?:h|hr|hrs|hour|hours|m|min|mins|minutes)/g, " ")
@@ -113,6 +134,9 @@ function parsePromptHeuristic(prompt) {
   const keywordTerms = new Set();
   const tags = [];
 
+  const personPhrase = extractPersonPhrase(prompt);
+  const personNames = personPhrase ? [personPhrase] : [];
+
   for (const [name, id] of Object.entries(GENRE_MAP)) {
     if (new RegExp(`\\b${name}\\b`, "i").test(lower)) {
       genreIds.add(id);
@@ -128,14 +152,13 @@ function parsePromptHeuristic(prompt) {
     }
   }
 
-  // Extract custom nouns/adjectives directly from user's prompt (e.g. "heist", "revenge", "paris")
-  const customTerms = extractCustomKeywords(prompt);
+  const customTerms = extractCustomKeywords(prompt, personPhrase);
   customTerms.forEach((term) => {
     keywordTerms.add(term);
     tags.push(term);
   });
 
-  // Era / decade detection (e.g. "90s", "1980s", "2000s")
+  // Era / decade detection
   let releaseGte = null;
   let releaseLte = null;
   const decadeMatch = lower.match(/\b(19\d0|20\d0|\d0)s\b/);
@@ -152,7 +175,7 @@ function parsePromptHeuristic(prompt) {
     tags.push(`${startYear}s`);
   }
 
-  // Runtime detection (e.g. "under 2 hours", "under 100 min", "short")
+  // Runtime detection
   let maxRuntime = null;
   const hourMatch = lower.match(
     /(?:under|less than|<)\s*(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)/
@@ -185,6 +208,7 @@ function parsePromptHeuristic(prompt) {
 
   return {
     genreIds: Array.from(genreIds),
+    personNames,
     keywordTerms: Array.from(keywordTerms).slice(0, 4),
     fallbackQuery: customTerms.join(" ") || prompt,
     releaseGte,
@@ -201,7 +225,8 @@ function parsePromptHeuristic(prompt) {
 const VIBE_SYSTEM_PROMPT = `Translate a movie mood/vibe search into TMDB Discover filters for Germany (DE).
 Return strict JSON with keys:
 - genreIds: array of TMDB genre IDs (Action 28, Adventure 12, Animation 16, Comedy 35, Crime 80, Documentary 99, Drama 18, Family 10751, Fantasy 14, History 36, Horror 27, Music 10402, Mystery 9648, Romance 10749, Sci-Fi 878, Thriller 53, War 10752, Western 37)
-- keywordTerms: array of 1-3 short English TMDB plot/aesthetic keywords (e.g. "neo-noir", "time loop", "rain", "heist", "coming of age")
+- personNames: array of actor or director names mentioned (correct spelling if misspelled, e.g. ["Matthew McConaughey"]), or []
+- keywordTerms: array of 0-3 short English TMDB plot/aesthetic keywords (e.g. "neo-noir", "time loop", "heist") — NEVER put actor/director names here
 - fallbackQuery: 1-3 core search words if Discover finds nothing
 - releaseGte: "YYYY-MM-DD" or null
 - releaseLte: "YYYY-MM-DD" or null
@@ -251,6 +276,24 @@ async function parsePromptWithGemini(prompt, geminiKey) {
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!rawText) throw new Error("Empty Gemini response");
   return JSON.parse(rawText);
+}
+
+async function resolvePersonIds(names = [], tmdbKey) {
+  if (!Array.isArray(names) || names.length === 0) return [];
+  const lookups = await Promise.all(
+    names.slice(0, 3).map(async (name) => {
+      try {
+        const { data } = await axios.get(`${TMDB_BASE}/search/person`, {
+          params: { api_key: tmdbKey, query: name, include_adult: false },
+        });
+        const top = data.results?.[0];
+        return top ? { id: top.id, name: top.name } : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+  return lookups.filter(Boolean);
 }
 
 async function resolveKeywordIds(terms = [], tmdbKey) {
@@ -311,9 +354,24 @@ export default async function handler(req, res) {
       parsed = parsePromptHeuristic(prompt);
     }
 
-    const keywordIds = await resolveKeywordIds(parsed.keywordTerms, TMDB_API_KEY);
+    const [resolvedPeople, keywordIds] = await Promise.all([
+      resolvePersonIds(parsed.personNames, TMDB_API_KEY),
+      resolveKeywordIds(parsed.keywordTerms, TMDB_API_KEY),
+    ]);
+
+    const personIds = resolvedPeople.map((p) => p.id);
+
+    // Surface canonical resolved person names in the interpreted pills
+    const summaryTags = [...(parsed.summaryTags || [])];
+    for (const p of resolvedPeople) {
+      if (!summaryTags.some((t) => t.toLowerCase() === p.name.toLowerCase())) {
+        summaryTags.unshift(p.name);
+      }
+    }
+
     const hasSpecificFilter =
       (parsed.genreIds?.length || 0) > 0 ||
+      personIds.length > 0 ||
       keywordIds.length > 0 ||
       Boolean(parsed.releaseGte) ||
       Boolean(parsed.maxRuntime) ||
@@ -322,15 +380,17 @@ export default async function handler(req, res) {
     let rawMovies = [];
 
     if (hasSpecificFilter) {
+      // Join genres with "," (AND) first so "romantic comedy" requires BOTH Romance & Comedy
       const baseParams = {
         api_key: TMDB_API_KEY,
         sort_by: parsed.sortBy || "popularity.desc",
-        "vote_count.gte": 60,
+        "vote_count.gte": personIds.length > 0 ? 20 : 60,
         include_adult: false,
         page: 1,
         ...(parsed.genreIds?.length
-          ? { with_genres: parsed.genreIds.join("|") }
+          ? { with_genres: parsed.genreIds.join(",") }
           : {}),
+        ...(personIds.length ? { with_people: personIds.join(",") } : {}),
         ...(keywordIds.length ? { with_keywords: keywordIds.join("|") } : {}),
         ...(parsed.releaseGte
           ? { "primary_release_date.gte": parsed.releaseGte }
@@ -356,22 +416,34 @@ export default async function handler(req, res) {
         params: baseParams,
       });
 
-      // Fallback 1: relax keywords if genre + keyword combination was too narrow
+      // Fallback 1: relax keywords while keeping actor/director and AND genres intact
       if ((data.results || []).length < 4 && baseParams.with_keywords) {
-        const { with_keywords, ...relaxedParams } = baseParams;
+        const { with_keywords, ...withoutKeywords } = baseParams;
         const retry = await axios.get(`${TMDB_BASE}/discover/movie`, {
-          params: relaxedParams,
+          params: withoutKeywords,
         });
         if ((retry.data.results || []).length > (data.results || []).length) {
           data = retry.data;
         }
       }
 
+      // Fallback 2: if AND genres were too strict, broaden genres to OR ("|") while keeping personIds
+      if ((data.results || []).length < 4 && (parsed.genreIds?.length || 0) > 1) {
+        const { with_keywords, ...orGenreParams } = baseParams;
+        orGenreParams.with_genres = parsed.genreIds.join("|");
+        const retryOr = await axios.get(`${TMDB_BASE}/discover/movie`, {
+          params: orGenreParams,
+        });
+        if ((retryOr.data.results || []).length > (data.results || []).length) {
+          data = retryOr.data;
+        }
+      }
+
       rawMovies = (data.results || []).filter((m) => m.poster_path);
     }
 
-    // Fallback 2: direct TMDB search when Discover has < 4 matches or no structured filters
-    if (rawMovies.length < 4) {
+    // Fallback 3: direct TMDB search when Discover has < 4 matches and no person filter was locked
+    if (rawMovies.length < 4 && personIds.length === 0) {
       const searchTerm = parsed.fallbackQuery || prompt;
       const { data: searchData } = await axios.get(`${TMDB_BASE}/search/movie`, {
         params: {
@@ -393,7 +465,7 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=1800");
     return res.status(200).json({
       movies,
-      tags: parsed.summaryTags || [],
+      tags: [...new Set(summaryTags)].slice(0, 5),
       engine,
     });
   } catch (error) {
