@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import axios from "axios";
 
+const RECENT_STORAGE_KEY = "horizont_recent_jumps";
+
 const QUICK_ACTIONS = [
   {
     type: "action",
@@ -22,12 +24,61 @@ const QUICK_ACTIONS = [
 export default function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [recentItems, setRecentItems] = useState([]);
   const [results, setResults] = useState(QUICK_ACTIONS);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const inputRef = useRef(null);
   const router = useRouter();
   const itemRefs = useRef([]);
+
+  /* Hydrate recent jumps from localStorage on mount */
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(RECENT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setRecentItems(parsed);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const recordSelection = (item) => {
+    if (!item?.href || item.type === "action") return;
+    setRecentItems((prev) => {
+      const next = [
+        item,
+        ...prev.filter((existing) => existing.href !== item.href),
+      ].slice(0, 5);
+      try {
+        window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const clearRecentItems = () => {
+    setRecentItems([]);
+    setActiveIndex(0);
+    try {
+      window.localStorage.removeItem(RECENT_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleSelectItem = (item) => {
+    if (!item?.href) return;
+    recordSelection(item);
+    router.push(item.href);
+    setOpen(false);
+  };
 
   /* Global Cmd+K / Ctrl+K / "/" Shortcut */
   useEffect(() => {
@@ -67,7 +118,6 @@ export default function CommandPalette() {
       setTimeout(() => inputRef.current?.focus(), 10);
     } else {
       setQuery("");
-      setResults(QUICK_ACTIONS);
       setActiveIndex(0);
     }
   }, [open]);
@@ -85,7 +135,7 @@ export default function CommandPalette() {
     const trimmed = query.trim();
 
     if (!trimmed) {
-      setResults(QUICK_ACTIONS);
+      setResults([...recentItems, ...QUICK_ACTIONS]);
       setActiveIndex(0);
       return;
     }
@@ -107,7 +157,7 @@ export default function CommandPalette() {
     }, 180);
 
     return () => clearTimeout(timer);
-  }, [query, open]);
+  }, [query, open, recentItems]);
 
   /* Prefetch highlighted route for instant transitions */
   useEffect(() => {
@@ -128,15 +178,13 @@ export default function CommandPalette() {
       setActiveIndex((prev) => (prev - 1 + results.length) % results.length);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const selected = results[activeIndex];
-      if (selected?.href) {
-        router.push(selected.href);
-        setOpen(false);
-      }
+      handleSelectItem(results[activeIndex]);
     }
   };
 
   if (!open) return null;
+
+  const showingRecent = !query.trim() && recentItems.length > 0;
 
   return (
     <div
@@ -176,6 +224,22 @@ export default function CommandPalette() {
           </kbd>
         </div>
 
+        {/* Recent Jumps Header */}
+        {showingRecent && (
+          <div className="px-4 py-1.5 bg-neutral-900/70 border-b border-neutral-900 flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">
+              Recent
+            </span>
+            <button
+              type="button"
+              onClick={clearRecentItems}
+              className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 hover:text-amber-200 transition"
+            >
+              Clear
+            </button>
+          </div>
+        )}
+
         {/* Results List */}
         <div className="max-h-96 overflow-y-auto divide-y divide-neutral-900">
           {loading ? (
@@ -194,13 +258,10 @@ export default function CommandPalette() {
                   ref={(el) => {
                     itemRefs.current[idx] = el;
                   }}
-                  key={`${item.type}-${item.id}`}
+                  key={`${item.type}-${item.id}-${idx}`}
                   type="button"
                   onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => {
-                    router.push(item.href);
-                    setOpen(false);
-                  }}
+                  onClick={() => handleSelectItem(item)}
                   className={`w-full px-4 py-3 flex items-center justify-between gap-3 text-left transition ${
                     isSelected
                       ? "bg-purple-950/90 text-white"
