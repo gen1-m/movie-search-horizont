@@ -5,19 +5,31 @@ const GENRE_MAP = {
   action: 28,
   adventure: 12,
   animation: 16,
+  anime: 16,
   comedy: 35,
+  funny: 35,
   crime: 80,
+  gangster: 80,
   documentary: 99,
   drama: 18,
   family: 10751,
   fantasy: 14,
+  magic: 14,
   history: 36,
+  historical: 36,
   horror: 27,
+  scary: 27,
   music: 10402,
+  musical: 10402,
   mystery: 9648,
+  whodunit: 9648,
   romance: 10749,
+  romantic: 10749,
+  love: 10749,
   "sci-fi": 878,
+  scifi: 878,
   "science fiction": 878,
+  space: 878,
   thriller: 53,
   war: 10752,
   western: 37,
@@ -39,14 +51,14 @@ const VIBE_LEXICON = [
   {
     patterns: [/\bmind[- ]?bending\b/i, /\bsurreal\b/i, /\bpsychological\b/i, /\btwist\b/i],
     genres: [9648, 878, 53],
-    keywords: ["mindfuck", "psychological thriller"],
+    keywords: ["psychological thriller", "twist ending"],
     label: "Mind-Bending",
   },
   {
     patterns: [/\bcyberpunk\b/i, /\bneon\b/i, /\bdystopian\b/i, /\bfuturistic\b/i],
     genres: [878, 53],
     keywords: ["cyberpunk", "dystopia"],
-    label: "Neon & Dystopian Sci-Fi",
+    label: "Neon & Dystopian",
   },
   {
     patterns: [/\bmelanchol/i, /\bsad\b/i, /\bbittersweet\b/i, /\brainy\b/i, /\blonely\b/i],
@@ -55,18 +67,45 @@ const VIBE_LEXICON = [
     label: "Melancholic & Atmospheric",
   },
   {
-    patterns: [/\btense\b/i, /\bsuspense/i, /\bedge of/i, /\bgritty\b/i],
+    patterns: [/\btense\b/i, /\bsuspense/i, /\bedge of/i, /\bgritty\b/i, /\bdark\b/i],
     genres: [53, 80],
     keywords: ["suspense", "survival"],
-    label: "High-Tension Suspense",
+    label: "Dark & Tense",
   },
   {
     patterns: [/\bslow[- ]burn\b/i, /\barthouse\b/i, /\bquiet\b/i, /\bmeditative\b/i],
-    genres: [18, 9648],
+    genres: [18],
     keywords: ["slow burn"],
     label: "Slow-Burn Arthouse",
   },
 ];
+
+const STOP_WORDS = new Set([
+  "a", "an", "the", "and", "or", "but", "in", "on", "at", "to", "for", "of",
+  "with", "by", "about", "like", "movie", "movies", "film", "films", "watch",
+  "something", "good", "great", "best", "under", "less", "than", "more",
+  "hour", "hours", "min", "mins", "minutes", "stream", "streaming", "germany",
+  "de", "me", "i", "want", "find", "show", "night", "tonight", "vibe", "mood",
+]);
+
+function extractCustomKeywords(prompt) {
+  let cleaned = prompt.toLowerCase();
+
+  // Strip provider names, decades, and runtime expressions before extracting topic words
+  for (const p of DE_PROVIDERS) {
+    cleaned = cleaned.replace(new RegExp(p.name.toLowerCase().replace("+", "\\+"), "g"), " ");
+  }
+  cleaned = cleaned
+    .replace(/\b(19\d0|20\d0|\d0)s\b/g, " ")
+    .replace(/(?:under|less than|<)\s*\d+(?:\.\d+)?\s*(?:h|hr|hrs|hour|hours|m|min|mins|minutes)/g, " ")
+    .replace(/[^a-z0-9\s-]/g, " ");
+
+  const words = cleaned
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w) && !GENRE_MAP[w]);
+
+  return [...new Set(words)].slice(0, 3);
+}
 
 function parsePromptHeuristic(prompt) {
   const lower = prompt.toLowerCase();
@@ -77,6 +116,7 @@ function parsePromptHeuristic(prompt) {
   for (const [name, id] of Object.entries(GENRE_MAP)) {
     if (new RegExp(`\\b${name}\\b`, "i").test(lower)) {
       genreIds.add(id);
+      tags.push(name.charAt(0).toUpperCase() + name.slice(1));
     }
   }
 
@@ -88,13 +128,25 @@ function parsePromptHeuristic(prompt) {
     }
   }
 
+  // Extract custom nouns/adjectives directly from user's prompt (e.g. "heist", "revenge", "paris")
+  const customTerms = extractCustomKeywords(prompt);
+  customTerms.forEach((term) => {
+    keywordTerms.add(term);
+    tags.push(term);
+  });
+
   // Era / decade detection (e.g. "90s", "1980s", "2000s")
   let releaseGte = null;
   let releaseLte = null;
   const decadeMatch = lower.match(/\b(19\d0|20\d0|\d0)s\b/);
   if (decadeMatch) {
     const raw = decadeMatch[1];
-    const startYear = raw.length === 2 ? (Number(raw) >= 30 ? 1900 + Number(raw) : 2000 + Number(raw)) : Number(raw);
+    const startYear =
+      raw.length === 2
+        ? Number(raw) >= 30
+          ? 1900 + Number(raw)
+          : 2000 + Number(raw)
+        : Number(raw);
     releaseGte = `${startYear}-01-01`;
     releaseLte = `${startYear + 9}-12-31`;
     tags.push(`${startYear}s`);
@@ -102,8 +154,12 @@ function parsePromptHeuristic(prompt) {
 
   // Runtime detection (e.g. "under 2 hours", "under 100 min", "short")
   let maxRuntime = null;
-  const hourMatch = lower.match(/(?:under|less than|<)\s*(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)/);
-  const minMatch = lower.match(/(?:under|less than|<)\s*(\d+)\s*(?:m|min|mins|minutes)/);
+  const hourMatch = lower.match(
+    /(?:under|less than|<)\s*(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)/
+  );
+  const minMatch = lower.match(
+    /(?:under|less than|<)\s*(\d+)\s*(?:m|min|mins|minutes)/
+  );
   if (hourMatch) {
     maxRuntime = Math.round(parseFloat(hourMatch[1]) * 60);
     tags.push(`≤ ${maxRuntime} min`);
@@ -125,9 +181,12 @@ function parsePromptHeuristic(prompt) {
     }
   }
 
+  const uniqueTags = [...new Set(tags)].slice(0, 5);
+
   return {
     genreIds: Array.from(genreIds),
-    keywordTerms: Array.from(keywordTerms).slice(0, 3),
+    keywordTerms: Array.from(keywordTerms).slice(0, 4),
+    fallbackQuery: customTerms.join(" ") || prompt,
     releaseGte,
     releaseLte,
     maxRuntime,
@@ -135,15 +194,15 @@ function parsePromptHeuristic(prompt) {
     sortBy: /\bhidden gem|\bunderrated|\bobscure/.test(lower)
       ? "vote_average.desc"
       : "popularity.desc",
-    summaryTags: tags.length > 0 ? tags : ["Curated Vibe Match"],
+    summaryTags: uniqueTags.length > 0 ? uniqueTags : ["Custom Vibe"],
   };
 }
 
-async function parsePromptWithGemini(prompt, geminiKey) {
-  const systemPrompt = `Translate a movie mood/vibe search into TMDB Discover filters for Germany (DE).
+const VIBE_SYSTEM_PROMPT = `Translate a movie mood/vibe search into TMDB Discover filters for Germany (DE).
 Return strict JSON with keys:
 - genreIds: array of TMDB genre IDs (Action 28, Adventure 12, Animation 16, Comedy 35, Crime 80, Documentary 99, Drama 18, Family 10751, Fantasy 14, History 36, Horror 27, Music 10402, Mystery 9648, Romance 10749, Sci-Fi 878, Thriller 53, War 10752, Western 37)
 - keywordTerms: array of 1-3 short English TMDB plot/aesthetic keywords (e.g. "neo-noir", "time loop", "rain", "heist", "coming of age")
+- fallbackQuery: 1-3 core search words if Discover finds nothing
 - releaseGte: "YYYY-MM-DD" or null
 - releaseLte: "YYYY-MM-DD" or null
 - maxRuntime: integer minutes or null
@@ -151,12 +210,35 @@ Return strict JSON with keys:
 - sortBy: "popularity.desc" or "vote_average.desc"
 - summaryTags: array of 2-4 concise editorial pill labels describing the interpreted vibe`;
 
+async function parsePromptWithGroq(prompt, groqKey) {
   const { data } = await axios.post(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+    "https://api.groq.com/openai/v1/chat/completions",
+    {
+      model: "llama-3.3-70b-versatile",
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: VIBE_SYSTEM_PROMPT },
+        { role: "user", content: prompt },
+      ],
+    },
+    {
+      headers: { Authorization: `Bearer ${groqKey}` },
+      timeout: 6000,
+    }
+  );
+  const rawText = data?.choices?.[0]?.message?.content;
+  if (!rawText) throw new Error("Empty Groq response");
+  return JSON.parse(rawText);
+}
+
+async function parsePromptWithGemini(prompt, geminiKey) {
+  const { data } = await axios.post(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${geminiKey}`,
     {
       contents: [
         {
-          parts: [{ text: `${systemPrompt}\n\nUser query: "${prompt}"` }],
+          parts: [{ text: `${VIBE_SYSTEM_PROMPT}\n\nUser query: "${prompt}"` }],
         },
       ],
       generationConfig: {
@@ -166,7 +248,6 @@ Return strict JSON with keys:
     },
     { timeout: 8000 }
   );
-
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!rawText) throw new Error("Empty Gemini response");
   return JSON.parse(rawText);
@@ -175,7 +256,7 @@ Return strict JSON with keys:
 async function resolveKeywordIds(terms = [], tmdbKey) {
   if (!Array.isArray(terms) || terms.length === 0) return [];
   const lookups = await Promise.all(
-    terms.slice(0, 3).map(async (term) => {
+    terms.slice(0, 4).map(async (term) => {
       try {
         const { data } = await axios.get(`${TMDB_BASE}/search/keyword`, {
           params: { api_key: tmdbKey, query: term },
@@ -186,7 +267,7 @@ async function resolveKeywordIds(terms = [], tmdbKey) {
       }
     })
   );
-  return lookups.filter(Boolean);
+  return [...new Set(lookups.filter(Boolean))];
 }
 
 export default async function handler(req, res) {
@@ -201,6 +282,7 @@ export default async function handler(req, res) {
   }
 
   const TMDB_API_KEY = process.env.TMDB_API_KEY;
+  const GROQ_API_KEY = process.env.GROQ_API_KEY;
   const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
   if (!TMDB_API_KEY) {
@@ -211,7 +293,14 @@ export default async function handler(req, res) {
     let parsed;
     let engine = "heuristic";
 
-    if (GEMINI_API_KEY) {
+    if (GROQ_API_KEY) {
+      try {
+        parsed = await parsePromptWithGroq(prompt, GROQ_API_KEY);
+        engine = "groq";
+      } catch {
+        parsed = parsePromptHeuristic(prompt);
+      }
+    } else if (GEMINI_API_KEY) {
       try {
         parsed = await parsePromptWithGemini(prompt, GEMINI_API_KEY);
         engine = "gemini";
@@ -223,44 +312,83 @@ export default async function handler(req, res) {
     }
 
     const keywordIds = await resolveKeywordIds(parsed.keywordTerms, TMDB_API_KEY);
+    const hasSpecificFilter =
+      (parsed.genreIds?.length || 0) > 0 ||
+      keywordIds.length > 0 ||
+      Boolean(parsed.releaseGte) ||
+      Boolean(parsed.maxRuntime) ||
+      (parsed.providerIds?.length || 0) > 0;
 
-    const discoverParams = {
-      api_key: TMDB_API_KEY,
-      sort_by: parsed.sortBy || "popularity.desc",
-      "vote_count.gte": 80,
-      include_adult: false,
-      page: 1,
-      ...(parsed.genreIds?.length ? { with_genres: parsed.genreIds.join(",") } : {}),
-      ...(keywordIds.length ? { with_keywords: keywordIds.join("|") } : {}),
-      ...(parsed.releaseGte ? { "primary_release_date.gte": parsed.releaseGte } : {}),
-      ...(parsed.releaseLte ? { "primary_release_date.lte": parsed.releaseLte } : {}),
-      ...(parsed.maxRuntime ? { "with_runtime.lte": parsed.maxRuntime } : {}),
-      ...(parsed.providerIds?.length
-        ? {
-            watch_region: "DE",
-            with_watch_providers: parsed.providerIds
-              .map((p) => (String(p) === "9" ? "9|2100" : String(p)))
-              .join("|"),
-            with_watch_monetization_types: "flatrate|free",
-          }
-        : {}),
-    };
+    let rawMovies = [];
 
-    let { data } = await axios.get(`${TMDB_BASE}/discover/movie`, {
-      params: discoverParams,
-    });
+    if (hasSpecificFilter) {
+      const baseParams = {
+        api_key: TMDB_API_KEY,
+        sort_by: parsed.sortBy || "popularity.desc",
+        "vote_count.gte": 60,
+        include_adult: false,
+        page: 1,
+        ...(parsed.genreIds?.length
+          ? { with_genres: parsed.genreIds.join("|") }
+          : {}),
+        ...(keywordIds.length ? { with_keywords: keywordIds.join("|") } : {}),
+        ...(parsed.releaseGte
+          ? { "primary_release_date.gte": parsed.releaseGte }
+          : {}),
+        ...(parsed.releaseLte
+          ? { "primary_release_date.lte": parsed.releaseLte }
+          : {}),
+        ...(parsed.maxRuntime
+          ? { "with_runtime.lte": parsed.maxRuntime }
+          : {}),
+        ...(parsed.providerIds?.length
+          ? {
+              watch_region: "DE",
+              with_watch_providers: parsed.providerIds
+                .map((p) => (String(p) === "9" ? "9|2100" : String(p)))
+                .join("|"),
+              with_watch_monetization_types: "flatrate|free",
+            }
+          : {}),
+      };
 
-    // If strict genre + keyword intersection returns too few results, relax keywords
-    if ((data.results || []).length < 4 && discoverParams.with_keywords) {
-      const { with_keywords, ...relaxedParams } = discoverParams;
-      const retry = await axios.get(`${TMDB_BASE}/discover/movie`, {
-        params: relaxedParams,
+      let { data } = await axios.get(`${TMDB_BASE}/discover/movie`, {
+        params: baseParams,
       });
-      data = retry.data;
+
+      // Fallback 1: relax keywords if genre + keyword combination was too narrow
+      if ((data.results || []).length < 4 && baseParams.with_keywords) {
+        const { with_keywords, ...relaxedParams } = baseParams;
+        const retry = await axios.get(`${TMDB_BASE}/discover/movie`, {
+          params: relaxedParams,
+        });
+        if ((retry.data.results || []).length > (data.results || []).length) {
+          data = retry.data;
+        }
+      }
+
+      rawMovies = (data.results || []).filter((m) => m.poster_path);
     }
 
-    const rawMovies = (data.results || []).filter((m) => m.poster_path).slice(0, 15);
-    const movies = await enrichWithProviders(rawMovies, TMDB_API_KEY);
+    // Fallback 2: direct TMDB search when Discover has < 4 matches or no structured filters
+    if (rawMovies.length < 4) {
+      const searchTerm = parsed.fallbackQuery || prompt;
+      const { data: searchData } = await axios.get(`${TMDB_BASE}/search/movie`, {
+        params: {
+          api_key: TMDB_API_KEY,
+          query: searchTerm,
+          include_adult: false,
+        },
+      });
+      const searched = (searchData.results || []).filter((m) => m.poster_path);
+      const seen = new Set(rawMovies.map((m) => m.id));
+      rawMovies = [...rawMovies, ...searched.filter((m) => !seen.has(m.id))];
+    }
+
+    const movies = await enrichWithProviders(
+      rawMovies.slice(0, 15),
+      TMDB_API_KEY
+    );
 
     res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=1800");
     return res.status(200).json({
