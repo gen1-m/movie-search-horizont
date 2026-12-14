@@ -146,7 +146,11 @@ export default function CommandPalette() {
         const res = await axios.get("/api/command-search", {
           params: { q: trimmed },
         });
-        const items = res.data.results || [];
+        const items = (res.data.results || []).map((item) =>
+          item.type === "person"
+            ? { ...item, href: `/person/${item.id}` }
+            : item,
+        );
         setResults(items);
         setActiveIndex(0);
       } catch (error) {
@@ -286,7 +290,7 @@ export default function CommandPalette() {
                       </p>
                       <p className="text-xs text-neutral-400 truncate">
                         {item.subtitle}
-                        {item.type === "person" && " · Open in Collaborations"}
+                        {item.type === "person" && " · View Filmography"}
                       </p>
                     </div>
                   </div>
