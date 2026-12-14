@@ -7,7 +7,7 @@ import {
   fetchDEProviders,
 } from "@/lib/tmdb";
 
-function normalizeMovieDetails(m, providers = []) {
+function normalizeMovieDetails(m, providers = [], recommendations = []) {
   const crew = m.credits?.crew || [];
   const cast = m.credits?.cast || [];
   const videos = m.videos?.results || [];
@@ -60,6 +60,7 @@ function normalizeMovieDetails(m, providers = []) {
     imdbVotes: m.vote_count ? m.vote_count.toLocaleString() : "0",
     trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
     providers,
+    recommendations,
   };
 }
 
@@ -83,14 +84,21 @@ export default async function handler(req, res) {
         axios.get(`${TMDB_BASE}/movie/${id}`, {
           params: {
             api_key: TMDB_API_KEY,
-            append_to_response: "credits,release_dates,videos",
+            append_to_response: "credits,release_dates,videos,recommendations",
           },
         }),
         fetchDEProviders(id, TMDB_API_KEY, null),
       ]);
 
+      const rawRecs = (data.recommendations?.results || [])
+        .filter((m) => m.poster_path)
+        .slice(0, 5);
+      const recommendations = await enrichWithProviders(rawRecs, TMDB_API_KEY);
+
       res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
-      return res.status(200).json({ movie: normalizeMovieDetails(data, deProviders) });
+      return res
+        .status(200)
+        .json({ movie: normalizeMovieDetails(data, deProviders, recommendations) });
     }
 
     /* --------- Search Query ---------- */

@@ -2,6 +2,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useFavorites } from "@/context/FavoritesContext";
 import TrailerModal from "@/components/TrailerModal";
+import MovieCard from "./MovieCard";
 
 function extractYouTubeId(url) {
   if (!url) return null;
@@ -175,6 +176,32 @@ export default function MovieInfoExtended({ movie }) {
           </div>
         </div>
       </div>
+
+      {/* More Like This Recommendations Rail */}
+      {movie.recommendations?.length > 0 && (
+        <div className="mt-12 pt-8 border-t border-neutral-800">
+          <div className="mb-6">
+            <span className="text-xs font-bold uppercase tracking-widest text-amber-200">
+              Editorial Picks
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-neue tracking-wider text-white mt-0.5">
+              More Like This
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
+            {movie.recommendations.map((rec) => (
+              <MovieCard
+                key={rec.imdbID}
+                movie={rec}
+                addFavorite={addFavorite}
+                removeFavorite={removeFavorite}
+                isFavorite={isFavorite(rec.imdbID)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Custom Chromeless Trailer Modal */}
       {trailerOpen && trailerId && (
