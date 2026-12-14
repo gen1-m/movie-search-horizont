@@ -235,28 +235,6 @@ Return strict JSON with keys:
 - sortBy: "popularity.desc" or "vote_average.desc"
 - summaryTags: array of 2-4 concise editorial pill labels describing the interpreted vibe`;
 
-async function parsePromptWithGroq(prompt, groqKey) {
-  const { data } = await axios.post(
-    "https://api.groq.com/openai/v1/chat/completions",
-    {
-      model: "llama-3.3-70b-versatile",
-      temperature: 0.2,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: VIBE_SYSTEM_PROMPT },
-        { role: "user", content: prompt },
-      ],
-    },
-    {
-      headers: { Authorization: `Bearer ${groqKey}` },
-      timeout: 6000,
-    }
-  );
-  const rawText = data?.choices?.[0]?.message?.content;
-  if (!rawText) throw new Error("Empty Groq response");
-  return JSON.parse(rawText);
-}
-
 async function parsePromptWithGemini(prompt, geminiKey) {
   const { data } = await axios.post(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${geminiKey}`,
@@ -286,8 +264,24 @@ async function resolvePersonIds(names = [], tmdbKey) {
         const { data } = await axios.get(`${TMDB_BASE}/search/person`, {
           params: { api_key: tmdbKey, query: name, include_adult: false },
         });
-        const top = data.results?.[0];
-        return top ? { id: top.id, name: top.name } : null;
+        if (data.results?.[0]) {
+          return { id: data.results[0].id, name: data.results[0].name };
+        }
+
+        // Fallback for misspelled full names: try individual tokens (e.g. "mathew", "mccougney")
+        const tokens = name.split(/\s+/).filter((t) => t.length >= 4);
+        for (const token of tokens) {
+          const retry = await axios.get(`${TMDB_BASE}/search/person`, {
+            params: { api_key: tmdbKey, query: token, include_adult: false },
+          });
+          if (retry.data.results?.[0]) {
+            return {
+              id: retry.data.results[0].id,
+              name: retry.data.results[0].name,
+            };
+          }
+        }
+        return null;
       } catch {
         return null;
       }
@@ -325,7 +319,6 @@ export default async function handler(req, res) {
   }
 
   const TMDB_API_KEY = process.env.TMDB_API_KEY;
-  const GROQ_API_KEY = process.env.GROQ_API_KEY;
   const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
   if (!TMDB_API_KEY) {
@@ -336,14 +329,7 @@ export default async function handler(req, res) {
     let parsed;
     let engine = "heuristic";
 
-    if (GROQ_API_KEY) {
-      try {
-        parsed = await parsePromptWithGroq(prompt, GROQ_API_KEY);
-        engine = "groq";
-      } catch {
-        parsed = parsePromptHeuristic(prompt);
-      }
-    } else if (GEMINI_API_KEY) {
+    if (GEMINI_API_KEY) {
       try {
         parsed = await parsePromptWithGemini(prompt, GEMINI_API_KEY);
         engine = "gemini";

@@ -20,6 +20,13 @@ const RUNTIME_FILTERS = [
   { label: "≤ 150 min", value: "150" },
 ];
 
+const VIBE_PRESETS = [
+  "Tense 90s neo-noir under 2 hours",
+  "Rainy melancholic sci-fi",
+  "Cozy feel-good comedy on Netflix",
+  "Mind-bending psychological thriller",
+];
+
 export default function PopularMovies() {
   const [movies, setMovies] = useState([]);
   const [selectedYear, setSelectedYear] = useState("");
@@ -30,26 +37,91 @@ export default function PopularMovies() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // Vibe Search state
+  const [vibeInput, setVibeInput] = useState("");
+  const [activeVibe, setActiveVibe] = useState("");
+  const [vibeTags, setVibeTags] = useState([]);
+
   const { favorites, addFavorite, removeFavorite, shortlistCode } =
     useFavorites();
 
+  const clearVibeMode = () => {
+    setVibeInput("");
+    setActiveVibe("");
+    setVibeTags([]);
+  };
+
   const toggleProvider = (id) => {
+    if (activeVibe) clearVibeMode();
     setSelectedProviders((prev) =>
       prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id],
     );
+  };
+
+  const handleYearSelect = (value) => {
+    if (activeVibe) clearVibeMode();
+    setSelectedYear(value);
+  };
+
+  const handleRuntimeSelect = (value) => {
+    if (activeVibe) clearVibeMode();
+    setMaxRuntime(value);
   };
 
   const resetConstraints = () => {
     setSelectedYear("");
     setMaxRuntime("");
     setSelectedProviders([]);
+    clearVibeMode();
   };
 
   const hasActiveConstraints = Boolean(
-    selectedYear || maxRuntime || selectedProviders.length > 0,
+    selectedYear || maxRuntime || selectedProviders.length > 0 || activeVibe,
   );
 
+  const runVibeSearch = async (promptText) => {
+    const trimmed = promptText.trim();
+    if (!trimmed) {
+      clearVibeMode();
+      return;
+    }
+
+    setLoading(true);
+    setActiveVibe(trimmed);
+    setVibeInput(trimmed);
+    setVibeTags([]);
+    setMovies([]);
+    setHasMore(false);
+
+    // Clear manual constraint pills so vibe search owns the feed
+    setSelectedYear("");
+    setMaxRuntime("");
+    setSelectedProviders([]);
+
+    try {
+      const res = await axios.get("/api/vibe-search", {
+        params: { q: trimmed },
+      });
+      setMovies(res.data.movies || []);
+      setVibeTags(res.data.tags || []);
+    } catch (error) {
+      console.error(error);
+      setMovies([]);
+      setVibeTags([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVibeSubmit = (e) => {
+    e.preventDefault();
+    runVibeSearch(vibeInput);
+  };
+
   useEffect(() => {
+    if (activeVibe) return;
+
     const fetchInitial = async () => {
       setLoading(true);
       setPage(1);
@@ -73,10 +145,10 @@ export default function PopularMovies() {
       }
     };
     fetchInitial();
-  }, [selectedYear, maxRuntime, selectedProviders]);
+  }, [selectedYear, maxRuntime, selectedProviders, activeVibe]);
 
   const handleLoadMore = async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMore || !hasMore || activeVibe) return;
     const nextPage = page + 1;
     setLoadingMore(true);
     try {
@@ -140,7 +212,11 @@ export default function PopularMovies() {
             Tonight&apos;s Shortlist · Germany (DE)
           </span>
           <h1 className="text-4xl sm:text-5xl font-neue tracking-wider text-white mt-0.5">
-            {hasActiveConstraints ? "Filtered Picks" : "Trending This Week"}
+            {activeVibe
+              ? "Vibe Match"
+              : hasActiveConstraints
+                ? "Filtered Picks"
+                : "Trending This Week"}
           </h1>
         </div>
 
@@ -150,14 +226,84 @@ export default function PopularMovies() {
             onClick={resetConstraints}
             className="self-start sm:self-auto px-3.5 py-1.5 rounded-md bg-neutral-900 border border-neutral-700 text-xs font-bold uppercase tracking-wider text-amber-200 hover:border-yellow-400 hover:text-yellow-400 transition"
           >
-            Reset Filters &times;
+            Reset All &times;
           </button>
         )}
       </div>
 
-      {/* Constraint-First Filter Bar */}
+      {/* Natural-Language Vibe Search + Constraint Filter Bar */}
       <div className="mb-8 p-4 rounded-md bg-neutral-900 border border-neutral-800 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        {/* Vibe Search Input */}
+        <form onSubmit={handleVibeSubmit} className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="vibe-search-input"
+              className="text-[11px] font-bold uppercase tracking-widest text-amber-200"
+            >
+              Describe a Vibe or Mood
+            </label>
+            {activeVibe && (
+              <button
+                type="button"
+                onClick={clearVibeMode}
+                className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 hover:text-yellow-400 transition"
+              >
+                Clear Vibe &times;
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="vibe-search-input"
+              type="text"
+              value={vibeInput}
+              onChange={(e) => setVibeInput(e.target.value)}
+              placeholder='e.g. "tense 90s neo-noir under 2 hours on Netflix"'
+              className="flex-1 px-3.5 py-2 rounded-sm bg-neutral-950 border border-neutral-700 text-sm text-white placeholder-neutral-500 focus:border-yellow-400 focus:outline-none transition"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="px-5 py-2 rounded-sm bg-yellow-400 text-neutral-950 text-xs font-bold uppercase tracking-wider hover:bg-amber-200 disabled:opacity-50 transition active:scale-95 shrink-0"
+            >
+              {loading && activeVibe ? "Matching..." : "Match Vibe"}
+            </button>
+          </div>
+
+          {/* Quick Vibe Presets or Interpreted Tags */}
+          {activeVibe && vibeTags.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 mr-1">
+                Interpreted:
+              </span>
+              {vibeTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="px-2.5 py-0.5 rounded-sm bg-purple-950 border border-amber-200/40 text-[11px] font-bold text-amber-200"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[11px] text-neutral-500 mr-1">Try:</span>
+              {VIBE_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => runVibeSearch(preset)}
+                  className="px-2.5 py-1 rounded-sm bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-300 hover:border-amber-200/50 hover:text-amber-200 transition"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          )}
+        </form>
+
+        <div className="border-t border-neutral-800 pt-4 flex flex-wrap items-center justify-between gap-4">
           {/* Streaming Providers (DE) */}
           <div className="space-y-1.5">
             <span className="block text-[11px] font-bold uppercase tracking-widest text-neutral-400">
@@ -194,9 +340,9 @@ export default function PopularMovies() {
                 <button
                   key={r.label}
                   type="button"
-                  onClick={() => setMaxRuntime(r.value)}
+                  onClick={() => handleRuntimeSelect(r.value)}
                   className={`px-3 py-1.5 rounded-sm text-xs font-bold border transition ${
-                    maxRuntime === r.value
+                    !activeVibe && maxRuntime === r.value
                       ? "bg-yellow-400 border-yellow-400 text-neutral-950"
                       : "bg-neutral-950 border-neutral-800 text-neutral-300 hover:border-amber-200/50 hover:text-white"
                   }`}
@@ -217,9 +363,9 @@ export default function PopularMovies() {
                 <button
                   key={y.label}
                   type="button"
-                  onClick={() => setSelectedYear(y.value)}
+                  onClick={() => handleYearSelect(y.value)}
                   className={`px-3 py-1.5 rounded-sm text-xs font-bold border transition ${
-                    selectedYear === y.value
+                    !activeVibe && selectedYear === y.value
                       ? "bg-yellow-400 border-yellow-400 text-neutral-950"
                       : "bg-neutral-950 border-neutral-800 text-neutral-300 hover:border-amber-200/50 hover:text-white"
                   }`}
@@ -251,11 +397,14 @@ export default function PopularMovies() {
       ) : filteredMovies.length === 0 ? (
         <div className="text-center py-16 rounded-md bg-neutral-900 border border-neutral-800">
           <p className="text-white font-semibold">
-            No unwatched movies matched all of those constraints.
+            {activeVibe
+              ? `No unwatched movies matched "${activeVibe}".`
+              : "No unwatched movies matched all of those constraints."}
           </p>
           <p className="text-neutral-400 text-sm mt-1">
-            Try raising the runtime limit or selecting another streaming
-            service.
+            {activeVibe
+              ? "Try a broader mood description or click Reset All."
+              : "Try raising the runtime limit or selecting another streaming service."}
           </p>
         </div>
       ) : (
@@ -272,7 +421,7 @@ export default function PopularMovies() {
             ))}
           </div>
 
-          {hasMore && (
+          {hasMore && !activeVibe && (
             <div className="mt-10 flex justify-center">
               <button
                 type="button"
