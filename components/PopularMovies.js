@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import MovieCard from "@/components/MovieCard";
 import { getFilteredPopular } from "@/components/utils/FavoriteUtils";
 import { useFavorites } from "@/context/FavoritesContext";
@@ -40,6 +40,7 @@ export default function PopularMovies() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [copied, setCopied] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const skipNextVibeRefetch = useRef(false);
 
   // Vibe Search state
   const [vibeInput, setVibeInput] = useState("");
@@ -60,17 +61,23 @@ export default function PopularMovies() {
     }
   };
 
-  /* Hydrate active Vibe Search on mount (e.g. when returning via browser Back) */
+  /* Hydrate active Vibe Search + stacked filters on mount */
   useEffect(() => {
     try {
       const raw = window.sessionStorage.getItem(VIBE_SESSION_KEY);
       if (raw) {
         const saved = JSON.parse(raw);
         if (saved?.prompt && Array.isArray(saved.movies)) {
+          skipNextVibeRefetch.current = true;
           setVibeInput(saved.prompt);
           setActiveVibe(saved.prompt);
           setVibeTags(saved.tags || []);
           setMovies(saved.movies);
+          setSelectedYear(saved.year || "");
+          setMaxRuntime(saved.maxRuntime || "");
+          setSelectedProviders(
+            Array.isArray(saved.providers) ? saved.providers : [],
+          );
           setHasMore(false);
           setLoading(false);
           setHydrated(true);
@@ -84,19 +91,16 @@ export default function PopularMovies() {
   }, []);
 
   const toggleProvider = (id) => {
-    if (activeVibe) clearVibeMode();
     setSelectedProviders((prev) =>
       prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id],
     );
   };
 
   const handleYearSelect = (value) => {
-    if (activeVibe) clearVibeMode();
     setSelectedYear(value);
   };
 
   const handleRuntimeSelect = (value) => {
-    if (activeVibe) clearVibeMode();
     setMaxRuntime(value);
   };
 
@@ -111,12 +115,16 @@ export default function PopularMovies() {
     selectedYear || maxRuntime || selectedProviders.length > 0 || activeVibe,
   );
 
-  const runVibeSearch = async (promptText) => {
+  const runVibeSearch = async (promptText, overrides = {}) => {
     const trimmed = promptText.trim();
     if (!trimmed) {
       clearVibeMode();
       return;
     }
+
+    const year = overrides.year ?? selectedYear;
+    const runtime = overrides.maxRuntime ?? maxRuntime;
+    const providers = overrides.providers ?? selectedProviders;
 
     setLoading(true);
     setActiveVibe(trimmed);
@@ -125,14 +133,14 @@ export default function PopularMovies() {
     setMovies([]);
     setHasMore(false);
 
-    // Clear manual constraint pills so vibe search owns the feed
-    setSelectedYear("");
-    setMaxRuntime("");
-    setSelectedProviders([]);
-
     try {
       const res = await axios.get("/api/vibe-search", {
-        params: { q: trimmed },
+        params: {
+          q: trimmed,
+          ...(year ? { year } : {}),
+          ...(runtime ? { maxRuntime: runtime } : {}),
+          ...(providers.length > 0 ? { providers: providers.join(",") } : {}),
+        },
       });
       const matchedMovies = res.data.movies || [];
       const matchedTags = res.data.tags || [];
@@ -146,6 +154,9 @@ export default function PopularMovies() {
             prompt: trimmed,
             movies: matchedMovies,
             tags: matchedTags,
+            year,
+            maxRuntime: runtime,
+            providers,
           }),
         );
       } catch {
@@ -165,6 +176,17 @@ export default function PopularMovies() {
     runVibeSearch(vibeInput);
   };
 
+  /* Re-run active Vibe Search whenever a manual filter pill changes */
+  useEffect(() => {
+    if (!hydrated || !activeVibe) return;
+    if (skipNextVibeRefetch.current) {
+      skipNextVibeRefetch.current = false;
+      return;
+    }
+    runVibeSearch(activeVibe);
+  }, [selectedYear, maxRuntime, selectedProviders]);
+
+  /* Standard discovery feed when no Vibe Search is active */
   useEffect(() => {
     if (!hydrated || activeVibe) return;
 
@@ -388,7 +410,7 @@ export default function PopularMovies() {
                   type="button"
                   onClick={() => handleRuntimeSelect(r.value)}
                   className={`px-3 py-1.5 rounded-sm text-xs font-bold border transition ${
-                    !activeVibe && maxRuntime === r.value
+                    maxRuntime === r.value
                       ? "bg-yellow-400 border-yellow-400 text-neutral-950"
                       : "bg-neutral-950 border-neutral-800 text-neutral-300 hover:border-amber-200/50 hover:text-white"
                   }`}
@@ -411,7 +433,7 @@ export default function PopularMovies() {
                   type="button"
                   onClick={() => handleYearSelect(y.value)}
                   className={`px-3 py-1.5 rounded-sm text-xs font-bold border transition ${
-                    !activeVibe && selectedYear === y.value
+                    selectedYear === y.value
                       ? "bg-yellow-400 border-yellow-400 text-neutral-950"
                       : "bg-neutral-950 border-neutral-800 text-neutral-300 hover:border-amber-200/50 hover:text-white"
                   }`}

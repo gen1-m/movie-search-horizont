@@ -14,13 +14,17 @@ Given a user's natural-language movie request (which may include typos, slang li
 - sortBy: "popularity.desc" or "vote_average.desc"
 - summaryTags: array of 2 to 4 clean, properly capitalized pills showing how you understood the prompt (e.g. ["Matthew McConaughey", "Romantic Comedy"])`;
 
-async function askGemini(prompt, apiKey) {
+async function askGemini(prompt, apiKey, manualContext = "") {
+  const userMessage = manualContext
+    ? `User prompt: "${prompt}"\nActive manual filters (must respect): ${manualContext}`
+    : `User prompt: "${prompt}"`;
+
   const { data } = await axios.post(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
     {
       contents: [
         {
-          parts: [{ text: `${SYSTEM_PROMPT}\n\nUser prompt: "${prompt}"` }],
+          parts: [{ text: `${SYSTEM_PROMPT}\n\n${userMessage}` }],
         },
       ],
       generationConfig: {
@@ -28,7 +32,7 @@ async function askGemini(prompt, apiKey) {
         temperature: 0.2,
       },
     },
-    { timeout: 10000 }
+    { timeout: 10000 },
   );
 
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -48,7 +52,7 @@ async function resolvePersonIds(names = [], tmdbKey) {
       } catch {
         return null;
       }
-    })
+    }),
   );
   return results.filter(Boolean);
 }
@@ -61,11 +65,21 @@ async function resolveTitlesToTMDB(titles = [], tmdbKey) {
         const { data } = await axios.get(`${TMDB_BASE}/search/movie`, {
           params: { api_key: tmdbKey, query: title, include_adult: false },
         });
-        return (data.results || []).find((m) => m.poster_path) || null;
+        const results = (data.results || []).filter((m) => m.poster_path);
+        const normalized = title.toLowerCase().trim();
+        return (
+          results.find(
+            (m) =>
+              m.title?.toLowerCase() === normalized ||
+              m.original_title?.toLowerCase() === normalized,
+          ) ||
+          results[0] ||
+          null
+        );
       } catch {
         return null;
       }
-    })
+    }),
   );
   return lookups.filter(Boolean);
 }
@@ -81,44 +95,100 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Missing vibe query." });
   }
 
+  const manualYear =
+    typeof req.query.year === "string" && /^\d{4}$/.test(req.query.year)
+      ? req.query.year
+      : "";
+  const manualMaxRuntime =
+    typeof req.query.maxRuntime === "string" && req.query.maxRuntime.trim()
+      ? parseInt(req.query.maxRuntime, 10)
+      : null;
+  const manualProviders =
+    typeof req.query.providers === "string" && req.query.providers.trim()
+      ? req.query.providers
+          .split(",")
+          .map((p) => p.trim())
+          .filter(Boolean)
+      : [];
+
   const TMDB_API_KEY = process.env.TMDB_API_KEY;
   const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
   if (!TMDB_API_KEY) {
-    return res.status(500).json({ error: "Missing TMDB_API_KEY in .env.local." });
+    return res
+      .status(500)
+      .json({ error: "Missing TMDB_API_KEY in .env.local." });
   }
   if (!GEMINI_API_KEY) {
     return res.status(500).json({
-      error: "Missing GEMINI_API_KEY in .env.local. Add it and restart the server.",
+      error:
+        "Missing GEMINI_API_KEY in .env.local. Add it and restart the server.",
     });
   }
 
   try {
-    const parsed = await askGemini(prompt, GEMINI_API_KEY);
+    const manualParts = [];
+    if (manualYear) manualParts.push(`release year ${manualYear}`);
+    if (manualMaxRuntime) manualParts.push(`max runtime ${manualMaxRuntime} min`);
+    if (manualProviders.length > 0) {
+      manualParts.push(`DE provider IDs [${manualProviders.join(", ")}]`);
+    }
+
+    const parsed = await askGemini(
+      prompt,
+      GEMINI_API_KEY,
+      manualParts.join(", "),
+    );
+
+    const effectiveProviders =
+      manualProviders.length > 0 ? manualProviders : parsed.providerIds || [];
+    const effectiveMaxRuntime = manualMaxRuntime || parsed.maxRuntime || null;
+    const effectiveReleaseGte = manualYear
+      ? `${manualYear}-01-01`
+      : parsed.releaseGte || null;
+    const effectiveReleaseLte = manualYear
+      ? `${manualYear}-12-31`
+      : parsed.releaseLte || null;
+
+    const hasHardConstraint = Boolean(
+      effectiveProviders.length ||
+      effectiveMaxRuntime ||
+      effectiveReleaseGte ||
+      effectiveReleaseLte,
+    );
 
     const [crewIds, castIds, titleMatches] = await Promise.all([
       resolvePersonIds(parsed.directorNames, TMDB_API_KEY),
       resolvePersonIds(parsed.actorNames, TMDB_API_KEY),
-      resolveTitlesToTMDB(parsed.suggestedTitles, TMDB_API_KEY),
+      hasHardConstraint
+        ? Promise.resolve([])
+        : resolveTitlesToTMDB(parsed.suggestedTitles, TMDB_API_KEY),
     ]);
 
-    // Also run TMDB Discover with the structured constraints to expand the pool
     const discoverParams = {
       api_key: TMDB_API_KEY,
       sort_by: parsed.sortBy || "popularity.desc",
       "vote_count.gte": crewIds.length || castIds.length ? 20 : 60,
       include_adult: false,
       page: 1,
-      ...(parsed.genreIds?.length ? { with_genres: parsed.genreIds.join(",") } : {}),
+      ...(parsed.genreIds?.length
+        ? { with_genres: parsed.genreIds.join(",") }
+        : {}),
       ...(crewIds.length ? { with_crew: crewIds.join(",") } : {}),
       ...(castIds.length ? { with_cast: castIds.join(",") } : {}),
-      ...(parsed.releaseGte ? { "primary_release_date.gte": parsed.releaseGte } : {}),
-      ...(parsed.releaseLte ? { "primary_release_date.lte": parsed.releaseLte } : {}),
-      ...(parsed.maxRuntime ? { "with_runtime.lte": parsed.maxRuntime } : {}),
-      ...(parsed.providerIds?.length
+      ...(effectiveReleaseGte
+        ? { "primary_release_date.gte": effectiveReleaseGte }
+        : {}),
+      ...(effectiveReleaseLte
+        ? { "primary_release_date.lte": effectiveReleaseLte }
+        : {}),
+      ...(effectiveMaxRuntime
+        ? { "with_runtime.lte": effectiveMaxRuntime }
+        : {}),
+      ...(effectiveProviders.length
         ? {
             watch_region: "DE",
-            with_watch_providers: parsed.providerIds
+            with_watch_providers: effectiveProviders
               .map((p) => (String(p) === "9" ? "9|2100" : String(p)))
               .join("|"),
             with_watch_monetization_types: "flatrate|free",
@@ -136,14 +206,9 @@ export default async function handler(req, res) {
       discoverMatches = [];
     }
 
-    // If specific DE provider / runtime / year filters were requested, prioritize Discover matches
-    // so constraints are strictly respected; otherwise lead with Gemini's exact curated titles
-    const hasHardConstraint = Boolean(
-      parsed.providerIds?.length || parsed.maxRuntime || parsed.releaseGte || parsed.releaseLte
-    );
-
+    // Strictly respect Discover results whenever a hard constraint (year, runtime, DE provider) is active
     const ordered = hasHardConstraint
-      ? [...discoverMatches, ...titleMatches]
+      ? discoverMatches
       : [...titleMatches, ...discoverMatches];
 
     const seen = new Set();
@@ -155,7 +220,10 @@ export default async function handler(req, res) {
       }
     }
 
-    const movies = await enrichWithProviders(deduped.slice(0, 15), TMDB_API_KEY);
+    const movies = await enrichWithProviders(
+      deduped.slice(0, 15),
+      TMDB_API_KEY,
+    );
 
     res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=1800");
     return res.status(200).json({
@@ -165,7 +233,9 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     const detail =
-      error.response?.data?.error?.message || error.message || "Gemini request failed.";
+      error.response?.data?.error?.message ||
+      error.message ||
+      "Gemini request failed.";
     console.error("Vibe search error:", detail);
     return res.status(502).json({ error: detail });
   }
