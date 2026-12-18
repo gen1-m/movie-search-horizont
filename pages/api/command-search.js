@@ -28,10 +28,11 @@ export default async function handler(req, res) {
     });
 
     const movies = [];
+    const tvShows = [];
     const people = [];
 
     for (const item of data.results || []) {
-      if (item.media_type === "movie" && movies.length < 5) {
+      if (item.media_type === "movie" && movies.length < 4) {
         movies.push({
           type: "movie",
           id: String(item.id),
@@ -40,6 +41,18 @@ export default async function handler(req, res) {
           rating: item.vote_average ? item.vote_average.toFixed(1) : null,
           image: item.poster_path ? `${TMDB_IMG}${item.poster_path}` : null,
           href: `/movie/${item.id}`,
+        });
+      } else if (item.media_type === "tv" && tvShows.length < 4) {
+        tvShows.push({
+          type: "tv",
+          id: String(item.id),
+          title: item.name || item.original_name || "Untitled",
+          subtitle: item.first_air_date
+            ? `${item.first_air_date.slice(0, 4)} · TV Series`
+            : "TV Series",
+          rating: item.vote_average ? item.vote_average.toFixed(1) : null,
+          image: item.poster_path ? `${TMDB_IMG}${item.poster_path}` : null,
+          href: `/tv/${item.id}`,
         });
       } else if (item.media_type === "person" && people.length < 4) {
         const dept = item.known_for_department || "Film";
@@ -58,7 +71,9 @@ export default async function handler(req, res) {
     }
 
     res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=3600");
-    return res.status(200).json({ results: [...movies, ...people] });
+    return res
+      .status(200)
+      .json({ results: [...movies, ...tvShows, ...people] });
   } catch (error) {
     console.error("Command search error:", error.message);
     return res.status(502).json({ error: "Search failed." });
