@@ -9,6 +9,8 @@ export default function MovieCard({
 }) {
   const posterSrc =
     movie.Poster && movie.Poster !== "N/A" ? movie.Poster : "/movie_icon.png";
+  const isTV = movie.mediaType === "tv";
+  const detailHref = isTV ? `/tv/${movie.imdbID}` : `/movie/${movie.imdbID}`;
 
   const handleFavoriteClick = (e) => {
     e.preventDefault();
@@ -24,7 +26,7 @@ export default function MovieCard({
     <article className="group flex flex-col rounded-md overflow-hidden bg-neutral-900 border border-neutral-800 hover:-translate-y-1 hover:border-amber-200/80 transition-all duration-200">
       {/* Matte Full-Bleed Poster Frame */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-black border-b border-amber-200/40">
-        <Link href={`/movie/${movie.imdbID}`} className="block w-full h-full">
+        <Link href={detailHref} className="block w-full h-full">
           <img
             alt={movie.Title}
             src={posterSrc}
@@ -32,12 +34,19 @@ export default function MovieCard({
           />
         </Link>
 
-        {/* Rating Tag */}
-        {movie.imdbRating && movie.imdbRating !== "N/A" && (
-          <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-sm bg-black/90 text-yellow-400 text-xs font-bold tracking-wider border border-neutral-700">
-            ★ {movie.imdbRating}
-          </span>
-        )}
+        {/* Rating + Media Type Tags */}
+        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 pointer-events-none">
+          {movie.imdbRating && movie.imdbRating !== "N/A" && (
+            <span className="px-2 py-0.5 rounded-sm bg-black/90 text-yellow-400 text-xs font-bold tracking-wider border border-neutral-700">
+              ★ {movie.imdbRating}
+            </span>
+          )}
+          {isTV && (
+            <span className="px-1.5 py-0.5 rounded-sm bg-purple-950/95 text-amber-200 text-[10px] font-bold uppercase tracking-wider border border-amber-200/50">
+              TV
+            </span>
+          )}
+        </div>
 
         {/* Favorite Button */}
         {addFavorite && removeFavorite && (
@@ -84,7 +93,7 @@ export default function MovieCard({
 
       {/* Crisp Black & White Title Plate */}
       <Link
-        href={`/movie/${movie.imdbID}`}
+        href={detailHref}
         className="flex-1 flex flex-col justify-between px-3.5 py-3 bg-neutral-900 text-left"
       >
         <div>

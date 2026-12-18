@@ -146,11 +146,18 @@ export default function CommandPalette() {
         const res = await axios.get("/api/command-search", {
           params: { q: trimmed },
         });
-        const items = (res.data.results || []).map((item) =>
-          item.type === "person"
-            ? { ...item, href: `/person/${item.id}` }
-            : item,
-        );
+        const items = (res.data.results || []).map((item) => {
+          if (item.type === "person") {
+            return { ...item, href: `/person/${item.id}` };
+          }
+          if (item.type === "tv") {
+            return { ...item, href: item.href || `/tv/${item.id}` };
+          }
+          if (item.type === "movie") {
+            return { ...item, href: item.href || `/movie/${item.id}` };
+          }
+          return item;
+        });
         setResults(items);
         setActiveIndex(0);
       } catch (error) {
@@ -220,7 +227,7 @@ export default function CommandPalette() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Jump to movie, actor, or director..."
+            placeholder="Jump to movie, TV show, actor, or director..."
             className="w-full bg-transparent text-sm text-white placeholder-neutral-500 focus:outline-none"
           />
           <kbd className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-400 bg-neutral-900 border border-neutral-700 rounded-sm">
@@ -252,7 +259,7 @@ export default function CommandPalette() {
             </div>
           ) : results.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-neutral-400">
-              No movies or people matched &ldquo;{query}&rdquo;.
+              No movies, TV shows, or people matched &ldquo;{query}&rdquo;.
             </div>
           ) : (
             results.map((item, idx) => {
@@ -281,7 +288,11 @@ export default function CommandPalette() {
                       />
                     ) : (
                       <div className="w-8 h-11 rounded-sm bg-neutral-900 border border-neutral-800 flex items-center justify-center text-xs font-bold text-amber-200 shrink-0">
-                        {item.type === "person" ? "P" : "→"}
+                        {item.type === "person"
+                          ? "P"
+                          : item.type === "tv"
+                            ? "TV"
+                            : "→"}
                       </div>
                     )}
                     <div className="min-w-0">
