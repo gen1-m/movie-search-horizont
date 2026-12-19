@@ -78,16 +78,19 @@ export default function MovieCard({
 
         {/* DE Streaming Availability Badges */}
         {movie.providers?.length > 0 && (
-          <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-1 pointer-events-none">
-            {movie.providers.map((provider) => (
-              <span
-                key={provider}
-                className="px-1.5 py-0.5 rounded-sm bg-purple-950/95 text-amber-200 text-[10px] font-bold uppercase tracking-wider border border-amber-200/30"
-              >
-                {provider}
-              </span>
-            ))}
-          </div>
+          <>
+            <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 via-black/40 to-transparent pointer-events-none" />
+            <div className="absolute bottom-2 left-2 right-2 flex flex-wrap gap-1 pointer-events-none">
+              {movie.providers.map((provider) => (
+                <span
+                  key={provider}
+                  className="px-1.5 py-0.5 rounded-sm bg-purple-950/95 text-amber-200 text-[10px] font-bold uppercase tracking-wider border border-amber-200/30 shadow-sm"
+                >
+                  {provider}
+                </span>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
