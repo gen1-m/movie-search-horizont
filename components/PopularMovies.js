@@ -4,6 +4,7 @@ import MovieCard from "@/components/MovieCard";
 import { getFilteredPopular } from "@/components/utils/FavoriteUtils";
 import { useFavorites } from "@/context/FavoritesContext";
 import { DE_PROVIDERS } from "@/lib/tmdb";
+import PickRouletteModal from "@/components/PickRouletteModal";
 
 const MEDIA_TYPES = [
   { label: "All", value: "all" },
@@ -46,6 +47,8 @@ export default function PopularMovies() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [roulettePick, setRoulettePick] = useState(null);
+  const [rouletteSource, setRouletteSource] = useState("Current Feed");
   const [hydrated, setHydrated] = useState(false);
   const skipNextVibeRefetch = useRef(false);
 
@@ -308,6 +311,24 @@ export default function PopularMovies() {
 
   const filteredMovies = getFilteredPopular(movies, favorites);
 
+  const spinPick = (pool, label) => {
+    if (!pool.length) return;
+    if (pool.length === 1) {
+      setRoulettePick(pool[0]);
+      setRouletteSource(label);
+      return;
+    }
+    const currentKey = roulettePick
+      ? `${roulettePick.mediaType || "movie"}:${roulettePick.imdbID}`
+      : null;
+    const candidates = pool.filter(
+      (item) => `${item.mediaType || "movie"}:${item.imdbID}` !== currentKey,
+    );
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    setRoulettePick(chosen);
+    setRouletteSource(label);
+  };
+
   return (
     <div className="py-10 px-4 sm:px-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -346,6 +367,16 @@ export default function PopularMovies() {
               );
             })}
           </div>
+
+          {filteredMovies.length > 0 && (
+            <button
+              type="button"
+              onClick={() => spinPick(filteredMovies, "Current Feed")}
+              className="px-3.5 py-1.5 rounded-md bg-purple-950 border border-amber-200/40 text-xs font-bold uppercase tracking-wider text-yellow-400 hover:border-yellow-400 transition active:scale-95"
+            >
+              Pick for Me
+            </button>
+          )}
 
           {hasActiveConstraints && (
             <button
@@ -577,13 +608,23 @@ export default function PopularMovies() {
               </h2>
             </div>
 
-            <button
-              type="button"
-              onClick={handleShareFavorites}
-              className="self-start sm:self-auto px-4 py-2 rounded-md bg-purple-950 border border-amber-200/40 text-yellow-400 text-xs font-bold uppercase tracking-wider hover:border-yellow-400 transition active:scale-95"
-            >
-              {copied ? "✓ Link Copied!" : "Share Shortlist Link"}
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => spinPick(favorites, "Your Favorites")}
+                className="px-4 py-2 rounded-md bg-neutral-900 border border-neutral-700 text-amber-200 text-xs font-bold uppercase tracking-wider hover:border-yellow-400 hover:text-yellow-400 transition active:scale-95"
+              >
+                Spin Favorites
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShareFavorites}
+                className="px-4 py-2 rounded-md bg-purple-950 border border-amber-200/40 text-yellow-400 text-xs font-bold uppercase tracking-wider hover:border-yellow-400 transition active:scale-95"
+              >
+                {copied ? "✓ Link Copied!" : "Share Shortlist Link"}
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
@@ -599,6 +640,23 @@ export default function PopularMovies() {
           </div>
         </section>
       )}
+
+      <PickRouletteModal
+        pick={roulettePick}
+        sourceLabel={rouletteSource}
+        onClose={() => setRoulettePick(null)}
+        onSpinAgain={() =>
+          spinPick(
+            rouletteSource === "Your Favorites" ? favorites : filteredMovies,
+            rouletteSource,
+          )
+        }
+        canSpinAgain={
+          (rouletteSource === "Your Favorites"
+            ? favorites.length
+            : filteredMovies.length) > 1
+        }
+      />
     </div>
   );
 }
