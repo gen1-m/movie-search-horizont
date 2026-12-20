@@ -2,9 +2,7 @@ import axios from "axios";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const WHEEL_SIZE = 440;
-const RADIUS = WHEEL_SIZE / 2;
-const SLICE_COLORS = ["#171717", "#3b0764", "#262626", "#2e1065"];
+const ROW_HEIGHT = 132;
 
 const FORMAT_OPTIONS = [
   { id: "movie", label: "Movie", desc: "Feature films across TMDB" },
@@ -57,53 +55,41 @@ const DOC_GENRES = [
 
 const getKey = (item) => `${item?.mediaType || "movie"}:${item?.imdbID}`;
 
-function truncateLabel(title = "", maxLen = 14) {
-  if (title.length <= maxLen) return title;
-  return `${title.slice(0, maxLen - 1).trim()}…`;
-}
-
-function polarToCartesian(cx, cy, r, angleDeg) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return {
-    x: cx + r * Math.cos(rad),
-    y: cy + r * Math.sin(rad),
-  };
-}
-
-function buildWedgePath(cx, cy, r, startAngle, endAngle) {
-  if (endAngle - startAngle >= 360) {
-    return `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r} Z`;
-  }
-  const start = polarToCartesian(cx, cy, r, startAngle);
-  const end = polarToCartesian(cx, cy, r, endAngle);
-  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
-  return [
-    `M ${cx} ${cy}`,
-    `L ${start.x} ${start.y}`,
-    `A ${r} ${r} 0 ${largeArc} 1 ${end.x} ${end.y}`,
-    "Z",
-  ].join(" ");
-}
-
 function getGenresForType(type) {
   if (type === "tv") return TV_GENRES;
   if (type === "documentary") return DOC_GENRES;
   return MOVIE_GENRES;
 }
 
+function buildReel(pool, winnerItem) {
+  const repeated = [];
+  // Fill enough rows for a snappy, high-momentum scroll
+  const loops = Math.max(3, Math.ceil(36 / pool.length));
+  for (let i = 0; i < loops; i += 1) {
+    for (const item of pool) {
+      repeated.push(item);
+    }
+  }
+  // Place the winner at the final slot so the reel lands cleanly on it
+  const targetIndex = repeated.length;
+  repeated.push(winnerItem);
+  return { strip: repeated, targetIndex };
+}
+
 export default function PickRouletteModal({ isOpen, onClose }) {
-  // steps: "type" | "genre" | "wheel"
+  // steps: "type" | "genre" | "slot"
   const [step, setStep] = useState("type");
   const [selectedType, setSelectedType] = useState("movie");
   const [selectedGenre, setSelectedGenre] = useState("");
-  const [slices, setSlices] = useState([]);
-  const [rotation, setRotation] = useState(0);
+  const [pool, setPool] = useState([]);
+  const [reelItems, setReelItems] = useState([]);
+  const [offsetY, setOffsetY] = useState(0);
+  const [animateTransition, setAnimateTransition] = useState(false);
   const [winner, setWinner] = useState(null);
   const [isSpinning, setIsSpinning] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState("");
 
-  const rotationRef = useRef(0);
   const timerRef = useRef(null);
   const prevWinnerKeyRef = useRef(null);
 
@@ -118,6 +104,8 @@ export default function PickRouletteModal({ isOpen, onClose }) {
     if (!isOpen) {
       stopTimer();
       setIsSpinning(false);
+      setAnimateTransition(false);
+      setOffsetY(0);
       setError("");
       setStep("type");
       setWinner(null);
@@ -133,62 +121,60 @@ export default function PickRouletteModal({ isOpen, onClose }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, onClose]);
 
-  const startWheelSpin = useCallback((pool) => {
+  const startSlotSpin = useCallback((items) => {
     stopTimer();
     setWinner(null);
 
-    if (!pool.length) {
+    if (!items.length) {
       setIsSpinning(false);
       return;
     }
 
-    if (pool.length === 1) {
-      setWinner(pool[0]);
-      prevWinnerKeyRef.current = getKey(pool[0]);
+    if (items.length === 1) {
+      setReelItems(items);
+      setAnimateTransition(false);
+      setOffsetY(0);
+      setWinner(items[0]);
+      prevWinnerKeyRef.current = getKey(items[0]);
       setIsSpinning(false);
       return;
     }
 
-    const candidates = pool
-      .map((item, idx) => ({ item, idx }))
-      .filter(({ item }) => getKey(item) !== prevWinnerKeyRef.current);
+    const candidates = items.filter(
+      (item) => getKey(item) !== prevWinnerKeyRef.current,
+    );
+    const chosen =
+      candidates[Math.floor(Math.random() * candidates.length)] || items[0];
 
-    const chosen = candidates[
-      Math.floor(Math.random() * candidates.length)
-    ] || {
-      item: pool[0],
-      idx: 0,
-    };
+    const { strip, targetIndex } = buildReel(items, chosen);
 
-    const sliceAngle = 360 / pool.length;
-    const centerAngle = chosen.idx * sliceAngle + sliceAngle / 2;
-    const targetMod = (360 - centerAngle) % 360;
-    const currentMod = rotationRef.current % 360;
-    const delta = (targetMod - currentMod + 360) % 360;
-    const extraTurns = 5 + Math.floor(Math.random() * 2);
-    const nextRotation = rotationRef.current + extraTurns * 360 + delta;
-
+    // 1. Snap strip back to top with transition disabled
+    setAnimateTransition(false);
+    setReelItems(strip);
+    setOffsetY(0);
     setIsSpinning(true);
+
+    // 2. Enable transition & scroll to the winner on the next painted frame
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        rotationRef.current = nextRotation;
-        setRotation(nextRotation);
+        setAnimateTransition(true);
+        setOffsetY(targetIndex * ROW_HEIGHT);
       });
     });
 
     timerRef.current = setTimeout(() => {
       setIsSpinning(false);
-      setWinner(chosen.item);
-      prevWinnerKeyRef.current = getKey(chosen.item);
+      setWinner(chosen);
+      prevWinnerKeyRef.current = getKey(chosen);
       timerRef.current = null;
-    }, 4250);
+    }, 3850);
   }, []);
 
   const fetchAndSpin = async (type, genreId) => {
     setFetching(true);
     setError("");
     setWinner(null);
-    setStep("wheel");
+    setStep("slot");
 
     try {
       const res = await axios.get("/api/roulette", {
@@ -199,14 +185,16 @@ export default function PickRouletteModal({ isOpen, onClose }) {
       });
       const items = res.data.items || [];
       if (!items.length) {
-        setSlices([]);
+        setPool([]);
+        setReelItems([]);
         setError("No titles matched that combo. Try another genre or format.");
         return;
       }
-      setSlices(items);
-      startWheelSpin(items);
+      setPool(items);
+      startSlotSpin(items);
     } catch {
-      setSlices([]);
+      setPool([]);
+      setReelItems([]);
       setError("Could not reach TMDB right now. Please try again.");
     } finally {
       setFetching(false);
@@ -221,17 +209,12 @@ export default function PickRouletteModal({ isOpen, onClose }) {
   const genreLabel =
     genres.find((g) => g.id === selectedGenre)?.label || "Any Genre";
 
-  const sliceAngle = slices.length > 0 ? 360 / slices.length : 360;
   const isTV = winner?.mediaType === "tv";
   const detailHref = winner
     ? isTV
       ? `/tv/${winner.imdbID}`
       : `/movie/${winner.imdbID}`
     : "/";
-  const posterSrc =
-    winner?.Poster && winner.Poster !== "N/A"
-      ? winner.Poster
-      : "/movie_icon.png";
 
   return (
     <div
@@ -239,11 +222,9 @@ export default function PickRouletteModal({ isOpen, onClose }) {
       onClick={onClose}
     >
       <div
-        className={`w-full rounded-md bg-neutral-950 border overflow-hidden shadow-2xl transition-all duration-300 ${
-          step === "wheel" ? "max-w-2xl" : "max-w-lg"
-        } ${
-          step === "wheel" && winner && !isSpinning
-            ? "border-yellow-400 shadow-[0_0_32px_rgba(250,204,21,0.2)]"
+        className={`w-full max-w-lg rounded-md bg-neutral-950 border overflow-hidden shadow-2xl transition-all duration-300 ${
+          step === "slot" && winner && !isSpinning
+            ? "border-yellow-400 shadow-[0_0_32px_rgba(250,204,21,0.22)]"
             : "border-amber-200/40"
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -253,17 +234,17 @@ export default function PickRouletteModal({ isOpen, onClose }) {
           <span className="text-[11px] font-bold uppercase tracking-widest text-amber-200">
             {step === "type" && "Step 1 of 2 · Choose Format"}
             {step === "genre" && `Step 2 of 2 · ${typeLabel} Genre`}
-            {step === "wheel" &&
+            {step === "slot" &&
               (fetching
                 ? "Digging through TMDB..."
                 : isSpinning
-                  ? "Spinning the Wheel..."
+                  ? "Rolling..."
                   : `${typeLabel} · ${genreLabel}`)}
           </span>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close roulette"
+            aria-label="Close picker"
             className="text-neutral-300 hover:text-white text-base font-bold leading-none"
           >
             &times;
@@ -316,8 +297,7 @@ export default function PickRouletteModal({ isOpen, onClose }) {
                   Pick a {typeLabel} genre
                 </h2>
                 <p className="text-xs text-neutral-400 mt-1">
-                  Select a genre and we&apos;ll load 12 random titles onto the
-                  wheel.
+                  Select a genre and pull the lever to roll a random title.
                 </p>
               </div>
               <button
@@ -351,18 +331,18 @@ export default function PickRouletteModal({ isOpen, onClose }) {
           </div>
         )}
 
-        {/* Step 3: Wheel */}
-        {step === "wheel" && (
-          <div className="p-5 flex flex-col items-center gap-5">
+        {/* Step 3: Single-Window Slot Machine */}
+        {step === "slot" && (
+          <div className="p-6 space-y-5">
             {fetching ? (
-              <div className="py-20 text-center space-y-3">
+              <div className="py-16 text-center space-y-3">
                 <div className="w-10 h-10 mx-auto rounded-full border-2 border-neutral-800 border-t-yellow-400 animate-spin" />
                 <p className="text-xs font-bold uppercase tracking-widest text-neutral-400">
                   Loading random {typeLabel.toLowerCase()} picks…
                 </p>
               </div>
             ) : error ? (
-              <div className="py-12 text-center space-y-4">
+              <div className="py-10 text-center space-y-4">
                 <p className="text-sm text-red-400">{error}</p>
                 <div className="flex justify-center gap-2">
                   <button
@@ -383,7 +363,7 @@ export default function PickRouletteModal({ isOpen, onClose }) {
               </div>
             ) : (
               <>
-                <div className="w-full flex items-center justify-between">
+                <div className="flex items-center justify-between">
                   <button
                     type="button"
                     disabled={isSpinning}
@@ -402,154 +382,125 @@ export default function PickRouletteModal({ isOpen, onClose }) {
                   </button>
                 </div>
 
-                <div className="relative w-[320px] h-[320px] sm:w-[440px] sm:h-[440px] select-none">
+                {/* Slot Window */}
+                <div className="relative">
+                  {/* Side Marker Triangles */}
                   <div
                     aria-hidden="true"
-                    className="absolute left-1/2 -top-3 -translate-x-1/2 z-20 w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[22px] border-t-yellow-400 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
+                    className="absolute -left-2.5 top-1/2 -translate-y-1/2 z-20 w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-l-[12px] border-l-yellow-400 drop-shadow"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute -right-2.5 top-1/2 -translate-y-1/2 z-20 w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-r-[12px] border-r-yellow-400 drop-shadow"
                   />
 
                   <div
-                    className="w-full h-full rounded-full overflow-hidden border-[3px] border-amber-200/60 shadow-inner"
-                    style={{
-                      transform: `rotate(${rotation}deg)`,
-                      transition: isSpinning
-                        ? "transform 4.2s cubic-bezier(0.12, 0.85, 0.12, 1)"
-                        : "none",
-                    }}
+                    className={`relative w-full overflow-hidden rounded-md bg-neutral-900 border-2 transition-colors duration-300 ${
+                      winner && !isSpinning
+                        ? "border-yellow-400"
+                        : "border-amber-200/40"
+                    }`}
+                    style={{ height: `${ROW_HEIGHT}px` }}
                   >
-                    <svg
-                      viewBox={`0 0 ${WHEEL_SIZE} ${WHEEL_SIZE}`}
-                      className="w-full h-full"
-                    >
-                      {slices.map((item, idx) => {
-                        const start = idx * sliceAngle;
-                        const end = start + sliceAngle;
-                        const mid = start + sliceAngle / 2;
-                        const isWinnerSlice =
-                          winner &&
-                          !isSpinning &&
-                          getKey(winner) === getKey(item);
-                        const fill = isWinnerSlice
-                          ? "#facc15"
-                          : SLICE_COLORS[idx % SLICE_COLORS.length];
-                        const textColor = isWinnerSlice ? "#0a0a0a" : "#fef3c7";
+                    {/* Top & Bottom Inner Shadows */}
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-5 bg-gradient-to-b from-black/70 to-transparent z-10" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-black/70 to-transparent z-10" />
 
-                        const labelRadius = RADIUS * 0.62;
-                        const labelPos = polarToCartesian(
-                          RADIUS,
-                          RADIUS,
-                          labelRadius,
-                          mid,
-                        );
+                    {/* Scrolling Reel Strip */}
+                    <div
+                      className="w-full"
+                      style={{
+                        transform: `translateY(-${offsetY}px)`,
+                        transition: animateTransition
+                          ? "transform 3.8s cubic-bezier(0.12, 0.85, 0.12, 1)"
+                          : "none",
+                        willChange: "transform",
+                      }}
+                    >
+                      {reelItems.map((item, idx) => {
+                        const posterSrc =
+                          item.Poster && item.Poster !== "N/A"
+                            ? item.Poster
+                            : "/movie_icon.png";
+                        const itemIsTV = item.mediaType === "tv";
 
                         return (
-                          <g key={getKey(item)}>
-                            <path
-                              d={buildWedgePath(
-                                RADIUS,
-                                RADIUS,
-                                RADIUS,
-                                start,
-                                end,
-                              )}
-                              fill={fill}
-                              stroke="#525252"
-                              strokeWidth="1"
+                          <div
+                            key={`${getKey(item)}-${idx}`}
+                            className="flex items-center gap-4 px-4"
+                            style={{ height: `${ROW_HEIGHT}px` }}
+                          >
+                            <img
+                              src={posterSrc}
+                              alt={item.Title}
+                              className="w-[68px] h-[100px] object-cover rounded-sm border border-neutral-700 bg-black shrink-0"
                             />
-                            <text
-                              x={labelPos.x}
-                              y={labelPos.y}
-                              fill={textColor}
-                              fontSize={slices.length > 8 ? "12" : "13.5"}
-                              fontWeight="700"
-                              textAnchor="middle"
-                              dominantBaseline="middle"
-                              transform={`rotate(${mid - 90}, ${labelPos.x}, ${labelPos.y})`}
-                            >
-                              {truncateLabel(
-                                item.Title,
-                                slices.length > 8 ? 17 : 20,
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 rounded-sm bg-neutral-950 border border-neutral-700 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                                  {itemIsTV ? "TV Series" : typeLabel}
+                                </span>
+                                {item.imdbRating && item.imdbRating !== "N/A" && (
+                                  <span className="text-[11px] font-bold text-yellow-400">
+                                    ★ {item.imdbRating}
+                                  </span>
+                                )}
+                                {item.Year && item.Year !== "N/A" && (
+                                  <span className="text-[11px] text-neutral-400">
+                                    {item.Year}
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="text-xl font-neue tracking-wider text-white leading-tight truncate">
+                                {item.Title}
+                              </h3>
+                              {item.providers?.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {item.providers.slice(0, 3).map((p) => (
+                                    <span
+                                      key={p}
+                                      className="px-1.5 py-0.5 rounded-sm bg-purple-950/90 border border-amber-200/30 text-[9px] font-bold uppercase tracking-wider text-amber-200"
+                                    >
+                                      {p}
+                                    </span>
+                                  ))}
+                                </div>
                               )}
-                            </text>
-                          </g>
+                            </div>
+                          </div>
                         );
                       })}
-                    </svg>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={isSpinning || slices.length < 2}
-                    onClick={() => startWheelSpin(slices)}
-                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-16 h-16 rounded-full bg-neutral-950 border-2 border-yellow-400 text-[11px] font-bold uppercase tracking-wider text-yellow-400 hover:bg-yellow-400 hover:text-neutral-950 disabled:opacity-60 transition active:scale-95 shadow-lg"
-                  >
-                    {isSpinning ? "•••" : "Spin"}
-                  </button>
-                </div>
-
-                {winner && !isSpinning ? (
-                  <div className="w-full p-3.5 rounded-md bg-neutral-900 border border-yellow-400/50 flex gap-3.5 items-center">
-                    <img
-                      src={posterSrc}
-                      alt={winner.Title}
-                      className="w-16 aspect-[2/3] object-cover rounded-sm border border-neutral-800 shrink-0"
-                    />
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 rounded-sm bg-neutral-950 border border-neutral-700 text-[10px] font-bold uppercase tracking-wider text-amber-200">
-                          {isTV ? "TV Series" : typeLabel}
-                        </span>
-                        {winner.imdbRating && winner.imdbRating !== "N/A" && (
-                          <span className="text-[11px] font-bold text-yellow-400">
-                            ★ {winner.imdbRating}
-                          </span>
-                        )}
-                        {winner.Year && winner.Year !== "N/A" && (
-                          <span className="text-[11px] text-neutral-400">
-                            {winner.Year}
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="text-lg font-neue tracking-wider text-white leading-tight truncate">
-                        {winner.Title}
-                      </h3>
-                      {winner.providers?.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
-                          {winner.providers.map((p) => (
-                            <span
-                              key={p}
-                              className="px-1.5 py-0.5 rounded-sm bg-purple-950/90 border border-amber-200/30 text-[9px] font-bold uppercase tracking-wider text-amber-200"
-                            >
-                              {p}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <div className="flex flex-wrap gap-2 pt-0.5">
-                        <Link
-                          href={detailHref}
-                          onClick={onClose}
-                          className="px-3 py-1.5 rounded-sm bg-yellow-400 text-neutral-950 text-[11px] font-bold uppercase tracking-wider hover:bg-amber-200 transition"
-                        >
-                          Open Details &rarr;
-                        </Link>
-                        {slices.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => startWheelSpin(slices)}
-                            className="px-3 py-1.5 rounded-sm bg-neutral-950 border border-neutral-700 text-[11px] font-bold uppercase tracking-wider text-neutral-200 hover:border-amber-200/60 hover:text-amber-200 transition"
-                          >
-                            Spin Again
-                          </button>
-                        )}
-                      </div>
                     </div>
                   </div>
-                ) : (
-                  <p className="text-xs font-bold uppercase tracking-widest text-neutral-400">
-                    {isSpinning ? "Good luck…" : "Tap Spin in the center"}
-                  </p>
-                )}
+                </div>
+
+                {/* Action Bar */}
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  {winner && !isSpinning ? (
+                    <Link
+                      href={detailHref}
+                      onClick={onClose}
+                      className="flex-1 text-center px-4 py-2.5 rounded-sm bg-yellow-400 text-neutral-950 text-xs font-bold uppercase tracking-wider hover:bg-amber-200 transition active:scale-95"
+                    >
+                      Open Details &rarr;
+                    </Link>
+                  ) : (
+                    <span className="flex-1 text-center px-4 py-2.5 rounded-sm bg-neutral-900 border border-neutral-800 text-neutral-500 text-xs font-bold uppercase tracking-wider">
+                      {isSpinning ? "Rolling…" : "Ready"}
+                    </span>
+                  )}
+
+                  {pool.length > 1 && (
+                    <button
+                      type="button"
+                      disabled={isSpinning}
+                      onClick={() => startSlotSpin(pool)}
+                      className="px-5 py-2.5 rounded-sm bg-purple-950 border border-amber-200/40 text-xs font-bold uppercase tracking-wider text-amber-200 hover:border-yellow-400 hover:text-yellow-400 disabled:opacity-50 transition active:scale-95 shrink-0"
+                    >
+                      {isSpinning ? "Spinning..." : "Spin Again"}
+                    </button>
+                  )}
+                </div>
               </>
             )}
           </div>
