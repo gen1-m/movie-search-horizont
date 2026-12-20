@@ -245,6 +245,9 @@ export default function PopularMovies() {
   };
 
   const handleShareFavorites = async () => {
+    const mediaKeys = favorites.map(
+      (f) => `${f.mediaType === "tv" ? "tv" : "movie"}:${f.imdbID}`,
+    );
     let shareUrl = `${window.location.origin}/list?m=${favorites.map((f) => f.imdbID).join(",")}`;
 
     try {
@@ -252,16 +255,14 @@ export default function PopularMovies() {
         window.localStorage.getItem("horizont_shortlist_code") || shortlistCode;
       const res = await axios.post("/api/shortlist", {
         existingCode: savedCode || undefined,
-        movieIds: favorites.map((f) => f.imdbID),
+        movieIds: mediaKeys,
       });
       const code = res.data.code;
       window.localStorage.setItem("horizont_shortlist_code", code);
       shareUrl = `${window.location.origin}/share/${code}`;
     } catch {
       const ids = favorites.map((f) => f.imdbID).join(",");
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/list?m=${ids}`,
-      );
+      shareUrl = `${window.location.origin}/list?m=${ids}`;
     }
 
     await navigator.clipboard.writeText(shareUrl);

@@ -17,12 +17,19 @@ function generateCode() {
   return crypto.randomBytes(4).toString("base64url").slice(0, 6);
 }
 
+function normalizeShortlistKey(raw) {
+  const str = String(raw || "").trim();
+  if (/^(movie|tv):\d+$/.test(str)) return str;
+  if (/^\d+$/.test(str)) return `movie:${str}`;
+  return null;
+}
+
 export default async function handler(req, res) {
   if (!REDIS_URL || !REDIS_TOKEN) {
     return res.status(500).json({ error: "Missing Redis configuration." });
   }
 
-  /* --------- Resolve Shortcode -> Movie IDs ---------- */
+  /* --------- Resolve Shortcode -> Media Keys ---------- */
   if (req.method === "GET") {
     const code = String(req.query.code || "").trim();
     if (!/^[a-zA-Z0-9_-]{6}$/.test(code)) {
@@ -44,16 +51,16 @@ export default async function handler(req, res) {
     const { existingCode, movieIds } = req.body || {};
 
     if (!Array.isArray(movieIds) || movieIds.length === 0) {
-      return res.status(400).json({ error: "No movies to share." });
+      return res.status(400).json({ error: "No items to share." });
     }
 
     const cleanIds = [
-      ...new Set(
-        movieIds
-          .map((id) => String(id).trim())
-          .filter((id) => /^\d+$/.test(id))
-      ),
+      ...new Set(movieIds.map(normalizeShortlistKey).filter(Boolean)),
     ].slice(0, 50);
+
+    if (cleanIds.length === 0) {
+      return res.status(400).json({ error: "No valid media IDs provided." });
+    }
 
     const code =
       typeof existingCode === "string" && /^[a-zA-Z0-9_-]{6}$/.test(existingCode)

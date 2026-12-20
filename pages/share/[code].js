@@ -3,7 +3,25 @@ import Link from "next/link";
 import axios from "axios";
 import MovieCard from "@/components/MovieCard";
 import { useFavorites } from "@/context/FavoritesContext";
-import { TMDB_BASE, normalizeMovieSummary, fetchDEProviders } from "@/lib/tmdb";
+import {
+  TMDB_BASE,
+  normalizeMediaSummary,
+  fetchDEProviders,
+} from "@/lib/tmdb";
+
+function parseShortlistEntry(raw) {
+  const str = String(raw || "").trim();
+  if (/^tv:\d+$/.test(str)) {
+    return { mediaType: "tv", id: str.slice(3) };
+  }
+  if (/^movie:\d+$/.test(str)) {
+    return { mediaType: "movie", id: str.slice(6) };
+  }
+  if (/^\d+$/.test(str)) {
+    return { mediaType: "movie", id: str };
+  }
+  return null;
+}
 
 export async function getServerSideProps({ params }) {
   const code = String(params?.code || "").trim();
@@ -22,21 +40,23 @@ export async function getServerSideProps({ params }) {
       { headers: { Authorization: `Bearer ${redisToken}` } },
     );
 
-    const ids = redisRes.result ? JSON.parse(redisRes.result) : [];
-    if (!Array.isArray(ids) || ids.length === 0) {
+    const rawIds = redisRes.result ? JSON.parse(redisRes.result) : [];
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
       return { props: { movies: [], code } };
     }
 
+    const entries = rawIds.map(parseShortlistEntry).filter(Boolean);
+
     const results = await Promise.all(
-      ids.map(async (id) => {
+      entries.map(async ({ mediaType, id }) => {
         try {
           const [{ data }, providers] = await Promise.all([
-            axios.get(`${TMDB_BASE}/movie/${id}`, {
+            axios.get(`${TMDB_BASE}/${mediaType}/${id}`, {
               params: { api_key: apiKey },
             }),
-            fetchDEProviders(id, apiKey),
+            fetchDEProviders(id, apiKey, 3, mediaType),
           ]);
-          return normalizeMovieSummary(data, providers);
+          return normalizeMediaSummary(data, providers, mediaType);
         } catch {
           return null;
         }
@@ -67,6 +87,7 @@ export default function SessionShortlistPage({ movies, code }) {
         <title>
           Shortlist #{code} ({movies.length}) | Horizont Movies
         </title>
+        <meta name="robots" content="noindex, nofollow" />
       </Head>
 
       <div className="py-10 px-4 sm:px-6 max-w-7xl mx-auto">
@@ -115,11 +136,11 @@ export default function SessionShortlistPage({ movies, code }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
             {movies.map((movie) => (
               <MovieCard
-                key={movie.imdbID}
+                key={`${movie.mediaType || "movie"}:${movie.imdbID}`}
                 movie={movie}
                 addFavorite={addFavorite}
                 removeFavorite={removeFavorite}
-                isFavorite={isFavorite(movie.imdbID)}
+                isFavorite={isFavorite(movie.imdbID, movie.mediaType)}
               />
             ))}
           </div>
