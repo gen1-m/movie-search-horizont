@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import MovieInfoExtended from "@/components/MovieInfoExtended";
 import { useFavorites } from "@/context/FavoritesContext";
+import DetailSkeleton from "@/components/DetailSkeleton";
 
 export default function Info() {
   const router = useRouter();
@@ -39,9 +40,7 @@ export default function Info() {
         </title>
       </Head>
       <div className="max-w-6xl mx-auto px-4 sm:px-8 py-10">
-        {loading && (
-          <p className="text-center text-gray-400">Loading movie details...</p>
-        )}
+        {loading &&  <DetailSkeleton />}
         {!loading && !movie && (
           <p className="text-center text-red-400">Movie not found.</p>
         )}
