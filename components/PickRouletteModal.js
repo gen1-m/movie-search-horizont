@@ -535,7 +535,7 @@ export default function PickRouletteModal({ isOpen, onClose }) {
 
                         {/* Glossy Ball Knob */}
                         <div
-                          className="absolute left-1/2 w-10 h-10 rounded-full bg-gradient-to-br from-amber-200 via-yellow-400 to-amber-600 border-2 border-yellow-200 shadow-[0_6px_16px_rgba(0,0,0,0.75)] flex items-center justify-center group-hover:brightness-110 group-disabled:opacity-60"
+                          className="absolute left-1/2 w-10 h-10 rounded-full bg-gradient-to-br from-amber-200 via-yellow-400 to-amber-600 border-2 border-yellow-200 shadow-[0_6px_16px_rgba(0,0,0,0.75)] flex items-center justify-center group-hover:brightness-110"
                           style={{
                             top: leverPulled ? "100%" : "0%",
                             transform: "translate(-50%, -50%)",
@@ -567,9 +567,7 @@ export default function PickRouletteModal({ isOpen, onClose }) {
                     </Link>
                   ) : (
                     <span className="block w-full text-center px-5 py-3 rounded-sm bg-neutral-900 border border-neutral-800 text-neutral-500 text-xs font-bold uppercase tracking-wider">
-                      {isSpinning
-                        ? "Rolling…"
-                        : "Pull the lever to spin"}
+                      {isSpinning ? "Rolling…" : "Pull the lever to spin"}
                     </span>
                   )}
                 </div>
