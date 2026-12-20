@@ -616,8 +616,6 @@ export default function PopularMovies() {
 
       <PickRouletteModal
         isOpen={rouletteOpen}
-        feedPool={filteredMovies}
-        favoritesPool={favorites}
         onClose={() => setRouletteOpen(false)}
       />
     </div>
