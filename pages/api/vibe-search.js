@@ -68,10 +68,11 @@ async function resolveSuggestedItems(items = [], fallbackType, tmdbKey) {
       if (!title) return null;
 
       const type =
-        entry?.mediaType === "tv" ||
-        (entry?.mediaType !== "movie" && fallbackType === "tv")
-          ? "tv"
-          : "movie";
+        fallbackType === "tv" || fallbackType === "movie"
+          ? fallbackType
+          : entry?.mediaType === "tv"
+            ? "tv"
+            : "movie";
 
       try {
         const { data } = await axios.get(`${TMDB_BASE}/search/${type}`, {
@@ -124,6 +125,10 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Missing vibe query." });
   }
 
+  const manualMediaType =
+    req.query.mediaType === "movie" || req.query.mediaType === "tv"
+      ? req.query.mediaType
+      : "";
   const manualYear =
     typeof req.query.year === "string" && /^\d{4}$/.test(req.query.year)
       ? req.query.year
@@ -157,6 +162,11 @@ export default async function handler(req, res) {
 
   try {
     const manualParts = [];
+    if (manualMediaType) {
+      manualParts.push(
+        `mediaType MUST be "${manualMediaType}" only`,
+      );
+    }
     if (manualYear) manualParts.push(`release/first-air year ${manualYear}`);
     if (manualMaxRuntime) {
       manualParts.push(`max runtime ${manualMaxRuntime} min`);
@@ -171,9 +181,11 @@ export default async function handler(req, res) {
       manualParts.join(", ")
     );
 
-    const mediaType = ["movie", "tv", "both"].includes(parsed.mediaType)
-      ? parsed.mediaType
-      : "movie";
+    const mediaType =
+      manualMediaType ||
+      (["movie", "tv", "both"].includes(parsed.mediaType)
+        ? parsed.mediaType
+        : "movie");
     const includeMovies = mediaType === "movie" || mediaType === "both";
     const includeTV = mediaType === "tv" || mediaType === "both";
 

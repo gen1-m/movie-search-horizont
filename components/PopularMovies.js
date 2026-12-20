@@ -5,6 +5,12 @@ import { getFilteredPopular } from "@/components/utils/FavoriteUtils";
 import { useFavorites } from "@/context/FavoritesContext";
 import { DE_PROVIDERS } from "@/lib/tmdb";
 
+const MEDIA_TYPES = [
+  { label: "All", value: "all" },
+  { label: "Movies", value: "movie" },
+  { label: "TV Series", value: "tv" },
+];
+
 const YEAR_FILTERS = [
   { label: "Any Year", value: "" },
   { label: "2026", value: "2026" },
@@ -22,7 +28,7 @@ const RUNTIME_FILTERS = [
 
 const VIBE_PRESETS = [
   "Tense 90s neo-noir under 2 hours",
-  "Rainy melancholic sci-fi",
+  "Shows like The Big Bang Theory",
   "Cozy feel-good comedy on Netflix",
   "Mind-bending psychological thriller",
 ];
@@ -31,6 +37,7 @@ const VIBE_SESSION_KEY = "horizont_active_vibe";
 
 export default function PopularMovies() {
   const [movies, setMovies] = useState([]);
+  const [mediaType, setMediaType] = useState("all");
   const [selectedYear, setSelectedYear] = useState("");
   const [maxRuntime, setMaxRuntime] = useState("");
   const [selectedProviders, setSelectedProviders] = useState([]);
@@ -73,6 +80,11 @@ export default function PopularMovies() {
           setActiveVibe(saved.prompt);
           setVibeTags(saved.tags || []);
           setMovies(saved.movies);
+          setMediaType(
+            ["all", "movie", "tv"].includes(saved.mediaType)
+              ? saved.mediaType
+              : "all",
+          );
           setSelectedYear(saved.year || "");
           setMaxRuntime(saved.maxRuntime || "");
           setSelectedProviders(
@@ -105,6 +117,7 @@ export default function PopularMovies() {
   };
 
   const resetConstraints = () => {
+    setMediaType("all");
     setSelectedYear("");
     setMaxRuntime("");
     setSelectedProviders([]);
@@ -112,7 +125,11 @@ export default function PopularMovies() {
   };
 
   const hasActiveConstraints = Boolean(
-    selectedYear || maxRuntime || selectedProviders.length > 0 || activeVibe,
+    mediaType !== "all" ||
+      selectedYear ||
+      maxRuntime ||
+      selectedProviders.length > 0 ||
+      activeVibe,
   );
 
   const runVibeSearch = async (promptText, overrides = {}) => {
@@ -122,6 +139,7 @@ export default function PopularMovies() {
       return;
     }
 
+    const type = overrides.mediaType ?? mediaType;
     const year = overrides.year ?? selectedYear;
     const runtime = overrides.maxRuntime ?? maxRuntime;
     const providers = overrides.providers ?? selectedProviders;
@@ -137,6 +155,7 @@ export default function PopularMovies() {
       const res = await axios.get("/api/vibe-search", {
         params: {
           q: trimmed,
+          ...(type !== "all" ? { mediaType: type } : {}),
           ...(year ? { year } : {}),
           ...(runtime ? { maxRuntime: runtime } : {}),
           ...(providers.length > 0 ? { providers: providers.join(",") } : {}),
@@ -154,6 +173,7 @@ export default function PopularMovies() {
             prompt: trimmed,
             movies: matchedMovies,
             tags: matchedTags,
+            mediaType: type,
             year,
             maxRuntime: runtime,
             providers,
@@ -176,7 +196,7 @@ export default function PopularMovies() {
     runVibeSearch(vibeInput);
   };
 
-  /* Re-run active Vibe Search whenever a manual filter pill changes */
+  /* Re-run active Vibe Search whenever a manual filter pill or mediaType changes */
   useEffect(() => {
     if (!hydrated || !activeVibe) return;
     if (skipNextVibeRefetch.current) {
@@ -184,7 +204,7 @@ export default function PopularMovies() {
       return;
     }
     runVibeSearch(activeVibe);
-  }, [selectedYear, maxRuntime, selectedProviders]);
+  }, [mediaType, selectedYear, maxRuntime, selectedProviders]);
 
   /* Standard discovery feed when no Vibe Search is active */
   useEffect(() => {
@@ -197,6 +217,7 @@ export default function PopularMovies() {
         const res = await axios.get("/api/list-movie", {
           params: {
             page: 1,
+            mediaType,
             ...(selectedYear ? { year: selectedYear } : {}),
             ...(maxRuntime ? { maxRuntime } : {}),
             ...(selectedProviders.length > 0
@@ -213,7 +234,14 @@ export default function PopularMovies() {
       }
     };
     fetchInitial();
-  }, [selectedYear, maxRuntime, selectedProviders, activeVibe, hydrated]);
+  }, [
+    mediaType,
+    selectedYear,
+    maxRuntime,
+    selectedProviders,
+    activeVibe,
+    hydrated,
+  ]);
 
   const handleLoadMore = async () => {
     if (loadingMore || !hasMore || activeVibe) return;
@@ -223,6 +251,7 @@ export default function PopularMovies() {
       const res = await axios.get("/api/list-movie", {
         params: {
           page: nextPage,
+          mediaType,
           ...(selectedYear ? { year: selectedYear } : {}),
           ...(maxRuntime ? { maxRuntime } : {}),
           ...(selectedProviders.length > 0
@@ -232,8 +261,15 @@ export default function PopularMovies() {
       });
       const incoming = res.data.movies || [];
       setMovies((prev) => {
-        const existingIds = new Set(prev.map((m) => m.imdbID));
-        return [...prev, ...incoming.filter((m) => !existingIds.has(m.imdbID))];
+        const existingKeys = new Set(
+          prev.map((m) => `${m.mediaType || "movie"}:${m.imdbID}`),
+        );
+        return [
+          ...prev,
+          ...incoming.filter(
+            (m) => !existingKeys.has(`${m.mediaType || "movie"}:${m.imdbID}`),
+          ),
+        ];
       });
       setPage(nextPage);
       setHasMore(Boolean(res.data.hasMore));
@@ -289,15 +325,38 @@ export default function PopularMovies() {
           </h1>
         </div>
 
-        {hasActiveConstraints && (
-          <button
-            type="button"
-            onClick={resetConstraints}
-            className="self-start sm:self-auto px-3.5 py-1.5 rounded-md bg-neutral-900 border border-neutral-700 text-xs font-bold uppercase tracking-wider text-amber-200 hover:border-yellow-400 hover:text-yellow-400 transition"
-          >
-            Reset All &times;
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+          {/* Media Type Toggle */}
+          <div className="inline-flex rounded-md bg-neutral-900 border border-neutral-800 p-0.5">
+            {MEDIA_TYPES.map((t) => {
+              const active = mediaType === t.value;
+              return (
+                <button
+                  key={t.value}
+                  type="button"
+                  onClick={() => setMediaType(t.value)}
+                  className={`px-3 py-1.5 rounded-sm text-xs font-bold uppercase tracking-wider transition ${
+                    active
+                      ? "bg-yellow-400 text-neutral-950"
+                      : "text-neutral-400 hover:text-white"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {hasActiveConstraints && (
+            <button
+              type="button"
+              onClick={resetConstraints}
+              className="px-3.5 py-1.5 rounded-md bg-neutral-900 border border-neutral-700 text-xs font-bold uppercase tracking-wider text-amber-200 hover:border-yellow-400 hover:text-yellow-400 transition"
+            >
+              Reset All &times;
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Natural-Language Vibe Search + Constraint Filter Bar */}
@@ -328,7 +387,7 @@ export default function PopularMovies() {
               type="text"
               value={vibeInput}
               onChange={(e) => setVibeInput(e.target.value)}
-              placeholder='e.g. "tense 90s neo-noir under 2 hours on Netflix"'
+              placeholder='e.g. "shows like The Big Bang Theory" or "tense 90s neo-noir on Netflix"'
               className="flex-1 px-3.5 py-2 rounded-sm bg-neutral-950 border border-neutral-700 text-sm text-white placeholder-neutral-500 focus:border-yellow-400 focus:outline-none transition"
             />
             <button
@@ -447,7 +506,7 @@ export default function PopularMovies() {
         </div>
       </div>
 
-      {/* Movie Grid */}
+      {/* Movie / TV Grid */}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
           {Array.from({ length: 10 }).map((_, idx) => (
@@ -467,13 +526,13 @@ export default function PopularMovies() {
         <div className="text-center py-16 rounded-md bg-neutral-900 border border-neutral-800">
           <p className="text-white font-semibold">
             {activeVibe
-              ? `No unwatched movies matched "${activeVibe}".`
-              : "No unwatched movies matched all of those constraints."}
+              ? `No unwatched titles matched "${activeVibe}".`
+              : "No unwatched titles matched all of those constraints."}
           </p>
           <p className="text-neutral-400 text-sm mt-1">
             {activeVibe
               ? "Try a broader mood description or click Reset All."
-              : "Try raising the runtime limit or selecting another streaming service."}
+              : "Try switching the media toggle, raising the runtime limit, or selecting another streaming service."}
           </p>
         </div>
       ) : (
