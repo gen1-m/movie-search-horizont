@@ -46,13 +46,13 @@ export default async function handler(req, res) {
           ? `${firstYear}${data.status === "Returning Series" ? "–Present" : ""}`
           : "N/A";
 
+    const youtubeVideos = (data.videos?.results || []).filter(
+      (v) => v.site === "YouTube",
+    );
     const trailer =
-      (data.videos?.results || []).find(
-        (v) => v.site === "YouTube" && v.type === "Trailer",
-      ) ||
-      (data.videos?.results || []).find(
-        (v) => v.site === "YouTube" && v.type === "Teaser",
-      ) ||
+      youtubeVideos.find((v) => v.type === "Trailer" && v.official) ||
+      youtubeVideos.find((v) => v.type === "Trailer") ||
+      youtubeVideos.find((v) => v.type === "Teaser") ||
       null;
 
     const cast = (data.credits?.cast || []).slice(0, 10).map((c) => ({

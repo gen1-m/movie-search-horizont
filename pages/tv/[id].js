@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import MovieCard from "@/components/MovieCard";
+import TrailerModal from "@/components/TrailerModal";
 import { useFavorites } from "@/context/FavoritesContext";
 
 export default function TVDetail() {
@@ -11,7 +12,7 @@ export default function TVDetail() {
   const { id } = router.query;
   const [show, setShow] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [showTrailer, setShowTrailer] = useState(false);
+  const [trailerOpen, setTrailerOpen] = useState(false);
   const { addFavorite, removeFavorite, isFavorite } = useFavorites();
 
   useEffect(() => {
@@ -19,7 +20,7 @@ export default function TVDetail() {
 
     const fetchData = async () => {
       setLoading(true);
-      setShowTrailer(false);
+      setTrailerOpen(false);
       try {
         const res = await axios.get("/api/tv-detail", { params: { id } });
         setShow(res.data.show);
@@ -176,43 +177,30 @@ export default function TVDetail() {
 
                 {/* Actions */}
                 <div className="flex flex-wrap gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleFavorite}
-                    className={`px-5 py-2.5 rounded-sm text-xs font-bold uppercase tracking-wider border transition active:scale-95 ${
-                      saved
-                        ? "bg-red-600 border-red-400 text-white"
-                        : "bg-yellow-400 border-yellow-400 text-neutral-950 hover:bg-amber-200"
-                    }`}
-                  >
-                    {saved ? "Saved in Favorites" : "+ Add to Favorites"}
-                  </button>
-
                   {show.TrailerKey && (
                     <button
                       type="button"
-                      onClick={() => setShowTrailer((prev) => !prev)}
-                      className="px-5 py-2.5 rounded-sm bg-neutral-900 border border-amber-200/40 text-amber-200 text-xs font-bold uppercase tracking-wider hover:border-yellow-400 hover:text-yellow-400 transition active:scale-95"
+                      onClick={() => setTrailerOpen(true)}
+                      className="px-5 py-2.5 rounded-md bg-yellow-400 text-neutral-950 text-xs font-bold uppercase tracking-wider hover:bg-amber-200 transition active:scale-95"
                     >
-                      {showTrailer ? "Hide Trailer" : "Watch Trailer"}
+                      &#9654; Watch Trailer
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={handleToggleFavorite}
+                    className={`px-5 py-2.5 rounded-md text-xs font-bold uppercase tracking-wider border transition active:scale-95 ${
+                      saved
+                        ? "bg-red-600 border-red-400 text-white"
+                        : "bg-purple-950 border-amber-200/40 text-amber-200 hover:border-yellow-400 hover:text-yellow-400"
+                    }`}
+                  >
+                    {saved ? "♥ Saved in Favorites" : "♡ Add to Favorites"}
+                  </button>
                 </div>
               </div>
             </div>
-
-            {/* Embedded Trailer */}
-            {showTrailer && show.TrailerKey && (
-              <div className="aspect-video w-full rounded-md overflow-hidden border border-neutral-800 bg-black">
-                <iframe
-                  src={`https://www.youtube.com/embed/${show.TrailerKey}?autoplay=1`}
-                  title={`${show.Title} Trailer`}
-                  className="w-full h-full"
-                  allow="autoplay; encrypted-media; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
-            )}
 
             {/* Cast */}
             {show.Cast.length > 0 && (
@@ -255,17 +243,26 @@ export default function TVDetail() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
                   {show.similar.map((item) => (
                     <MovieCard
-                      key={item.imdbID}
+                      key={`${item.mediaType || "tv"}:${item.imdbID}`}
                       movie={item}
                       addFavorite={addFavorite}
                       removeFavorite={removeFavorite}
-                      isFavorite={isFavorite(item.imdbID)}
+                      isFavorite={isFavorite(item.imdbID, item.mediaType || "tv")}
                     />
                   ))}
                 </div>
               </section>
             )}
           </div>
+        )}
+
+        {/* Custom Chromeless Trailer Modal */}
+        {trailerOpen && show?.TrailerKey && (
+          <TrailerModal
+            trailerId={show.TrailerKey}
+            title={show.Title}
+            onClose={() => setTrailerOpen(false)}
+          />
         )}
       </div>
     </>
