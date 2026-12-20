@@ -47,8 +47,7 @@ export default function PopularMovies() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [roulettePick, setRoulettePick] = useState(null);
-  const [rouletteSource, setRouletteSource] = useState("Current Feed");
+  const [rouletteOpen, setRouletteOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const skipNextVibeRefetch = useRef(false);
 
@@ -129,10 +128,10 @@ export default function PopularMovies() {
 
   const hasActiveConstraints = Boolean(
     mediaType !== "all" ||
-      selectedYear ||
-      maxRuntime ||
-      selectedProviders.length > 0 ||
-      activeVibe,
+    selectedYear ||
+    maxRuntime ||
+    selectedProviders.length > 0 ||
+    activeVibe,
   );
 
   const runVibeSearch = async (promptText, overrides = {}) => {
@@ -311,24 +310,6 @@ export default function PopularMovies() {
 
   const filteredMovies = getFilteredPopular(movies, favorites);
 
-  const spinPick = (pool, label) => {
-    if (!pool.length) return;
-    if (pool.length === 1) {
-      setRoulettePick(pool[0]);
-      setRouletteSource(label);
-      return;
-    }
-    const currentKey = roulettePick
-      ? `${roulettePick.mediaType || "movie"}:${roulettePick.imdbID}`
-      : null;
-    const candidates = pool.filter(
-      (item) => `${item.mediaType || "movie"}:${item.imdbID}` !== currentKey,
-    );
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-    setRoulettePick(chosen);
-    setRouletteSource(label);
-  };
-
   return (
     <div className="py-10 px-4 sm:px-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -368,13 +349,13 @@ export default function PopularMovies() {
             })}
           </div>
 
-          {filteredMovies.length > 0 && (
+          {(filteredMovies.length > 0 || favorites.length > 0) && (
             <button
               type="button"
-              onClick={() => spinPick(filteredMovies, "Current Feed")}
+              onClick={() => setRouletteOpen(true)}
               className="px-3.5 py-1.5 rounded-md bg-purple-950 border border-amber-200/40 text-xs font-bold uppercase tracking-wider text-yellow-400 hover:border-yellow-400 transition active:scale-95"
             >
-              Pick for Me
+              Spin Tonight&apos;s Pick
             </button>
           )}
 
@@ -611,14 +592,6 @@ export default function PopularMovies() {
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
               <button
                 type="button"
-                onClick={() => spinPick(favorites, "Your Favorites")}
-                className="px-4 py-2 rounded-md bg-neutral-900 border border-neutral-700 text-amber-200 text-xs font-bold uppercase tracking-wider hover:border-yellow-400 hover:text-yellow-400 transition active:scale-95"
-              >
-                Spin Favorites
-              </button>
-
-              <button
-                type="button"
                 onClick={handleShareFavorites}
                 className="px-4 py-2 rounded-md bg-purple-950 border border-amber-200/40 text-yellow-400 text-xs font-bold uppercase tracking-wider hover:border-yellow-400 transition active:scale-95"
               >
@@ -642,20 +615,10 @@ export default function PopularMovies() {
       )}
 
       <PickRouletteModal
-        pick={roulettePick}
-        sourceLabel={rouletteSource}
-        onClose={() => setRoulettePick(null)}
-        onSpinAgain={() =>
-          spinPick(
-            rouletteSource === "Your Favorites" ? favorites : filteredMovies,
-            rouletteSource,
-          )
-        }
-        canSpinAgain={
-          (rouletteSource === "Your Favorites"
-            ? favorites.length
-            : filteredMovies.length) > 1
-        }
+        isOpen={rouletteOpen}
+        feedPool={filteredMovies}
+        favoritesPool={favorites}
+        onClose={() => setRouletteOpen(false)}
       />
     </div>
   );
