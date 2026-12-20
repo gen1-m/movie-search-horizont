@@ -480,7 +480,7 @@ export default function PopularMovies() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
             {filteredMovies.map((movie) => (
               <MovieCard
-                key={movie.imdbID}
+                key={`${movie.mediaType || "movie"}:${movie.imdbID}`}
                 movie={movie}
                 addFavorite={addFavorite}
                 removeFavorite={removeFavorite}
@@ -529,7 +529,7 @@ export default function PopularMovies() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
             {favorites.map((movie) => (
               <MovieCard
-                key={movie.imdbID}
+                key={`${movie.mediaType || "movie"}:${movie.imdbID}`}
                 movie={movie}
                 addFavorite={addFavorite}
                 removeFavorite={removeFavorite}

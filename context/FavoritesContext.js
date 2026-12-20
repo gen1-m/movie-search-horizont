@@ -3,6 +3,11 @@ import {
   getFromLocalStorage,
   saveToLocalStorage,
 } from "@/components/utils/LocalStorageUtils";
+import {
+  addFavorite as addFavUtil,
+  getMediaKey,
+  removeFavorite as removeFavUtil,
+} from "@/components/utils/FavoriteUtils";
 
 const FavoritesContext = createContext(null);
 const SHORTCODE_KEY = "horizont_shortlist_code";
@@ -24,19 +29,18 @@ export function FavoritesProvider({ children }) {
     saveToLocalStorage(favorites);
   }, [favorites, hydrated]);
 
-  const addFavorite = (movie) => {
-    setFavorites((prev) => {
-      if (prev.some((fav) => fav.imdbID === movie.imdbID)) return prev;
-      return [...prev, movie];
-    });
+  const addFavorite = (item) => {
+    setFavorites((prev) => addFavUtil(prev, item));
   };
 
-  const removeFavorite = (movieId) => {
-    setFavorites((prev) => prev.filter((fav) => fav.imdbID !== movieId));
+  const removeFavorite = (itemId, mediaType = "movie") => {
+    setFavorites((prev) => removeFavUtil(prev, itemId, mediaType));
   };
 
-  const isFavorite = (movieId) =>
-    favorites.some((fav) => fav.imdbID === movieId);
+  const isFavorite = (itemId, mediaType = "movie") => {
+    const key = getMediaKey(itemId, mediaType);
+    return favorites.some((fav) => getMediaKey(fav) === key);
+  };
 
   return (
     <FavoritesContext.Provider

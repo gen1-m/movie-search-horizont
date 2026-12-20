@@ -34,12 +34,12 @@ export default function TVDetail() {
     fetchData();
   }, [router.isReady, id]);
 
-  const saved = show ? isFavorite(show.imdbID) : false;
+  const saved = show ? isFavorite(show.imdbID, "tv") : false;
 
   const handleToggleFavorite = () => {
     if (!show) return;
     if (saved) {
-      removeFavorite(show.imdbID);
+      removeFavorite(show.imdbID, "tv");
     } else {
       addFavorite({
         imdbID: show.imdbID,
@@ -63,7 +63,9 @@ export default function TVDetail() {
 
       <div className="max-w-6xl mx-auto px-4 sm:px-8 py-10">
         {loading && (
-          <p className="text-center text-gray-400">Loading TV show details...</p>
+          <p className="text-center text-gray-400">
+            Loading TV show details...
+          </p>
         )}
         {!loading && !show && (
           <p className="text-center text-red-400">TV show not found.</p>

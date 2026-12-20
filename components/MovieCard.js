@@ -16,7 +16,7 @@ export default function MovieCard({
     e.preventDefault();
     e.stopPropagation();
     if (isFavorite) {
-      removeFavorite(movie.imdbID);
+      removeFavorite(movie.imdbID, movie.mediaType);
     } else {
       addFavorite(movie);
     }
@@ -53,7 +53,9 @@ export default function MovieCard({
           <button
             type="button"
             onClick={handleFavoriteClick}
-            aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+            aria-label={
+              isFavorite ? "Remove from favorites" : "Add to favorites"
+            }
             className={`absolute top-2.5 right-2.5 p-1.5 rounded-sm border transition active:scale-95 ${
               isFavorite
                 ? "bg-red-600 border-red-400 text-white"
