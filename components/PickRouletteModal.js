@@ -2,14 +2,18 @@ import axios from "axios";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const WHEEL_SIZE = 320;
+const WHEEL_SIZE = 440;
 const RADIUS = WHEEL_SIZE / 2;
 const SLICE_COLORS = ["#171717", "#3b0764", "#262626", "#2e1065"];
 
 const FORMAT_OPTIONS = [
   { id: "movie", label: "Movie", desc: "Feature films across TMDB" },
   { id: "tv", label: "TV Series", desc: "Shows, dramas & sitcoms" },
-  { id: "documentary", label: "Documentary", desc: "Real stories & deep dives" },
+  {
+    id: "documentary",
+    label: "Documentary",
+    desc: "Real stories & deep dives",
+  },
   { id: "short", label: "Short Film", desc: "45 min or under" },
 ];
 
@@ -149,11 +153,12 @@ export default function PickRouletteModal({ isOpen, onClose }) {
       .map((item, idx) => ({ item, idx }))
       .filter(({ item }) => getKey(item) !== prevWinnerKeyRef.current);
 
-    const chosen =
-      candidates[Math.floor(Math.random() * candidates.length)] || {
-        item: pool[0],
-        idx: 0,
-      };
+    const chosen = candidates[
+      Math.floor(Math.random() * candidates.length)
+    ] || {
+      item: pool[0],
+      idx: 0,
+    };
 
     const sliceAngle = 360 / pool.length;
     const centerAngle = chosen.idx * sliceAngle + sliceAngle / 2;
@@ -234,7 +239,9 @@ export default function PickRouletteModal({ isOpen, onClose }) {
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-lg rounded-md bg-neutral-950 border overflow-hidden shadow-2xl transition-all duration-300 ${
+        className={`w-full rounded-md bg-neutral-950 border overflow-hidden shadow-2xl transition-all duration-300 ${
+          step === "wheel" ? "max-w-2xl" : "max-w-lg"
+        } ${
           step === "wheel" && winner && !isSpinning
             ? "border-yellow-400 shadow-[0_0_32px_rgba(250,204,21,0.2)]"
             : "border-amber-200/40"
@@ -271,8 +278,8 @@ export default function PickRouletteModal({ isOpen, onClose }) {
                 What are you in the mood for?
               </h2>
               <p className="text-xs text-neutral-400 mt-1">
-                Pulls fresh random picks from across TMDB&apos;s catalog—not just
-                the trending feed.
+                Pulls fresh random picks from across TMDB&apos;s catalog—not
+                just the trending feed.
               </p>
             </div>
 
@@ -395,10 +402,10 @@ export default function PickRouletteModal({ isOpen, onClose }) {
                   </button>
                 </div>
 
-                <div className="relative w-[296px] h-[296px] sm:w-[320px] sm:h-[320px] select-none">
+                <div className="relative w-[320px] h-[320px] sm:w-[440px] sm:h-[440px] select-none">
                   <div
                     aria-hidden="true"
-                    className="absolute left-1/2 -top-2.5 -translate-x-1/2 z-20 w-0 h-0 border-l-[10px] border-l-transparent border-r-[10px] border-r-transparent border-t-[18px] border-t-yellow-400 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
+                    className="absolute left-1/2 -top-3 -translate-x-1/2 z-20 w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[22px] border-t-yellow-400 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
                   />
 
                   <div
@@ -453,7 +460,7 @@ export default function PickRouletteModal({ isOpen, onClose }) {
                               x={labelPos.x}
                               y={labelPos.y}
                               fill={textColor}
-                              fontSize={slices.length > 8 ? "9.5" : "11"}
+                              fontSize={slices.length > 8 ? "12" : "13.5"}
                               fontWeight="700"
                               textAnchor="middle"
                               dominantBaseline="middle"
@@ -461,7 +468,7 @@ export default function PickRouletteModal({ isOpen, onClose }) {
                             >
                               {truncateLabel(
                                 item.Title,
-                                slices.length > 8 ? 13 : 16,
+                                slices.length > 8 ? 17 : 20,
                               )}
                             </text>
                           </g>
@@ -474,7 +481,7 @@ export default function PickRouletteModal({ isOpen, onClose }) {
                     type="button"
                     disabled={isSpinning || slices.length < 2}
                     onClick={() => startWheelSpin(slices)}
-                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-14 h-14 rounded-full bg-neutral-950 border-2 border-yellow-400 text-[10px] font-bold uppercase tracking-wider text-yellow-400 hover:bg-yellow-400 hover:text-neutral-950 disabled:opacity-60 transition active:scale-95 shadow-lg"
+                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 w-16 h-16 rounded-full bg-neutral-950 border-2 border-yellow-400 text-[11px] font-bold uppercase tracking-wider text-yellow-400 hover:bg-yellow-400 hover:text-neutral-950 disabled:opacity-60 transition active:scale-95 shadow-lg"
                   >
                     {isSpinning ? "•••" : "Spin"}
                   </button>
