@@ -71,6 +71,15 @@ export default function TVDetail() {
 
         {!loading && show && (
           <div className="space-y-12">
+            <div className="mb-2">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-amber-200 hover:text-yellow-400 transition"
+              >
+                &larr; Back to Discovery
+              </Link>
+            </div>
+
             {/* Hero Section */}
             <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-8 items-start">
               <div className="rounded-md overflow-hidden bg-black border border-amber-200/40">
